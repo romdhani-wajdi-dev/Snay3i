@@ -1,0 +1,85 @@
+import React, { useState, useMemo } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Camera, CheckCircle2, Circle, ChevronLeft } from 'lucide-react-native';
+
+const BookingScreen = ({ navigation }) => {
+  const dates = useMemo(() => {
+    const days = [];
+    const now = new Date();
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date();
+      d.setDate(now.getDate() + i);
+      days.push({ id: d.toISOString(), dayName: dayNames[d.getDay()], dayNumber: d.getDate().toString() });
+    }
+    return days;
+  }, []);
+
+  const [selectedDate, setSelectedDate] = useState(dates[0].id);
+  const [selectedSlot, setSelectedSlot] = useState('Afternoon');
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()}><ChevronLeft size={28} color="#1e293b" /></TouchableOpacity>
+        <Text style={styles.headerTitle}>BOOK SERVICE</Text>
+        <View style={{ width: 28 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <Text style={styles.sectionTitle}>1. CHOOSE A DATE</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateList}>
+          {dates.map((item) => (
+            <TouchableOpacity key={item.id} onPress={() => setSelectedDate(item.id)} style={[styles.dateCard, selectedDate === item.id && styles.dateCardSelected]}>
+              <Text style={[styles.dateDay, selectedDate === item.id && styles.textWhite]}>{item.dayName}</Text>
+              <Text style={[styles.dateNumber, selectedDate === item.id && styles.textWhite]}>{item.dayNumber}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        <Text style={styles.sectionTitle}>2. TIME SLOT</Text>
+        <View style={styles.slotContainer}>
+          {['Morning', 'Afternoon'].map((slot) => (
+            <TouchableOpacity key={slot} style={[styles.slotOption, selectedSlot === slot && styles.slotOptionActive]} onPress={() => setSelectedSlot(slot)}>
+              {selectedSlot === slot ? <CheckCircle2 size={24} color="#3b82f6" /> : <Circle size={24} color="#cbd5e1" />}
+              <Text style={styles.slotText}>{slot === 'Morning' ? 'Morning (8:00 - 12:00)' : 'Afternoon (14:00 - 18:00)'}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <Text style={styles.sectionTitle}>3. MISSION DETAILS</Text>
+        <View style={styles.inputCard}><TextInput placeholder="Describe your problem here..." multiline style={styles.textInput} /></View>
+        <TouchableOpacity style={styles.photoButton}><Camera size={22} color="#1e293b" /><Text style={styles.photoButtonText}>+ Add a photo of the damage</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.totalButton} onPress={() => Alert.alert("Confirmed", "Booking successful!")}><Text style={styles.totalButtonText}>TOTAL ESTIMATED: 35€</Text></TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15, backgroundColor: '#fff' },
+  headerTitle: { fontSize: 17, fontWeight: '900' },
+  scrollContent: { padding: 20 },
+  sectionTitle: { fontSize: 15, fontWeight: '800', marginBottom: 15, color: '#1e293b' },
+  dateList: { flexDirection: 'row', marginBottom: 25 },
+  dateCard: { backgroundColor: '#fff', width: 70, height: 85, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginRight: 10, elevation: 3 },
+  dateCardSelected: { backgroundColor: '#3b82f6' },
+  dateDay: { fontSize: 13, color: '#64748b' },
+  dateNumber: { fontSize: 22, fontWeight: 'bold' },
+  textWhite: { color: '#fff' },
+  slotContainer: { marginBottom: 25 },
+  slotOption: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 15, borderRadius: 15, marginBottom: 10, borderWidth: 1, borderColor: '#f1f5f9' },
+  slotOptionActive: { borderColor: '#3b82f6', backgroundColor: '#f0f7ff' },
+  slotText: { marginLeft: 10, fontSize: 15, color: '#64748b' },
+  inputCard: { backgroundColor: '#fff', borderRadius: 15, padding: 15, minHeight: 100, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0' },
+  textInput: { flex: 1, fontSize: 15, textAlignVertical: 'top' },
+  photoButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 15, borderWidth: 1, borderColor: '#e2e8f0', borderStyle: 'dashed', marginBottom: 30 },
+  photoButtonText: { marginLeft: 10, fontWeight: '600' },
+  totalButton: { backgroundColor: '#3b82f6', height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center' },
+  totalButtonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
+});
+
+export default BookingScreen;
