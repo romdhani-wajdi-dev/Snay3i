@@ -8,52 +8,87 @@ import {
   ScrollView, 
   Modal, 
   TextInput, 
-  Alert 
+  Alert,
+  ActivityIndicator
 } from 'react-native';
 import { 
   Settings, 
   LogOut, 
   ChevronRight, 
   Bell, 
-  User, 
+  User as UserIcon, 
   Shield, 
   PlusCircle, 
   X,
   MapPin 
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { auth, db } from '../src/config/firebase';
+import { signOut } from 'firebase/auth';
+import { collection, addDoc } from 'firebase/firestore';
 
 const ProfileScreen = ({ navigation }) => {
-  // États pour le formulaire
   const [modalVisible, setModalVisible] = useState(false);
   const [serviceName, setServiceName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [hourlyPrice, setHourlyPrice] = useState('');
-  const [location, setLocation] = useState(''); // Nouvel état pour la localisation
+  const [location, setLocation] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleLogout = () => {
-    navigation.replace('Auth');
+  const currentUser = auth.currentUser;
+  const userName = currentUser?.displayName || 'Guest User';
+  const userEmail = currentUser?.email || 'Not logged in';
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      navigation.replace('Auth');
+    } catch (error) {
+      Alert.alert('Error Logout', error.message);
+    }
   };
 
-  const handlePublishService = () => {
-    // Vérification que tous les champs sont remplis
+  const handlePublishService = async () => {
     if (!serviceName || !jobTitle || !hourlyPrice || !location) {
       Alert.alert("Error", "Please fill in all fields, including your location.");
       return;
     }
     
-    // Simulation de publication
-    Alert.alert(
-      "Success", 
-      `Your service "${jobTitle}" in ${location} has been published and is now visible on the Home page!`
-    );
-    
-    // Fermeture et réinitialisation
-    setModalVisible(false);
-    setServiceName('');
-    setJobTitle('');
-    setHourlyPrice('');
-    setLocation('');
+    setLoading(true);
+    try {
+      await addDoc(collection(db, 'professionals'), {
+        name: serviceName,
+        job: jobTitle,
+        price: hourlyPrice,
+        location: location,
+        rating: "New",
+        category: jobTitle,
+        userId: currentUser?.uid || "anonymous",
+        createdAt: new Date().toISOString()
+      });
+      
+      Alert.alert(
+        "Success", 
+        `Your service "${jobTitle}" has been published and is now visible on the Home page!`,
+        [
+          {
+            text: "OK",
+            onPress: () => {
+              setModalVisible(false);
+              setServiceName('');
+              setJobTitle('');
+              setHourlyPrice('');
+              setLocation('');
+              navigation.navigate('Home');
+            }
+          }
+        ]
+      );
+    } catch (error) {
+      Alert.alert("Error", error.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -71,8 +106,8 @@ const ProfileScreen = ({ navigation }) => {
               <Settings size={16} color="#fff" />
             </TouchableOpacity>
           </View>
-          <Text style={styles.userName}>Alex Johnson</Text>
-          <Text style={styles.userEmail}>alex.j@example.com</Text>
+          <Text style={styles.userName}>{userName}</Text>
+          <Text style={styles.userEmail}>{userEmail}</Text>
         </View>
 
         {/* SECTION : AJOUT DE SERVICE */}
@@ -99,7 +134,7 @@ const ProfileScreen = ({ navigation }) => {
           <TouchableOpacity style={styles.menuItem}>
             <View style={styles.menuLeft}>
               <View style={[styles.iconBox, { backgroundColor: '#f1f5f9' }]}>
-                <User size={22} color="#64748b" />
+                <UserIcon size={22} color="#64748b" />
               </View>
               <Text style={styles.menuText}>Personal Information</Text>
             </View>
@@ -172,7 +207,6 @@ const ProfileScreen = ({ navigation }) => {
                 onChangeText={setHourlyPrice}
               />
 
-              {/* CHAMP DE LOCALISATION */}
               <Text style={styles.label}>Location (City or District)</Text>
               <View style={styles.inputWithIconContainer}>
                 <MapPin size={20} color="#94a3b8" style={styles.inputIcon} />
@@ -184,8 +218,8 @@ const ProfileScreen = ({ navigation }) => {
                 />
               </View>
 
-              <TouchableOpacity style={styles.publishBtn} onPress={handlePublishService}>
-                <Text style={styles.publishBtnText}>Publish My Service</Text>
+              <TouchableOpacity style={styles.publishBtn} onPress={handlePublishService} disabled={loading}>
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.publishBtnText}>Publish My Service</Text>}
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -209,8 +243,6 @@ const styles = StyleSheet.create({
   menuLeft: { flexDirection: 'row', alignItems: 'center' },
   iconBox: { width: 45, height: 45, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   menuText: { marginLeft: 15, fontSize: 16, fontWeight: '600', color: '#334155' },
-  
-  // STYLES MODAL
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 25, maxHeight: '90%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },

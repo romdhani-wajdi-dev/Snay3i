@@ -1,9 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, CheckCircle2, Circle, ChevronLeft } from 'lucide-react-native';
+import { addDoc, collection } from 'firebase/firestore';
+import { db, auth } from '../src/config/firebase';
 
-const BookingScreen = ({ navigation }) => {
+const BookingScreen = ({ route, navigation }) => {
+  const pro = route.params?.pro || { price: 35, id: 'unknown_pro' };
+
   const dates = useMemo(() => {
     const days = [];
     const now = new Date();
@@ -11,13 +15,46 @@ const BookingScreen = ({ navigation }) => {
     for (let i = 0; i < 7; i++) {
       const d = new Date();
       d.setDate(now.getDate() + i);
-      days.push({ id: d.toISOString(), dayName: dayNames[d.getDay()], dayNumber: d.getDate().toString() });
+      days.push({ id: d.toISOString().split('T')[0], dayName: dayNames[d.getDay()], dayNumber: d.getDate().toString() });
     }
     return days;
   }, []);
 
   const [selectedDate, setSelectedDate] = useState(dates[0].id);
   const [selectedSlot, setSelectedSlot] = useState('Afternoon');
+  const [description, setDescription] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleBooking = async () => {
+    if (!description.trim()) {
+      Alert.alert("Missing Details", "Please describe your problem.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const user = auth.currentUser;
+      
+      await addDoc(collection(db, 'bookings'), {
+        userId: user ? user.uid : "anonymous",
+        proId: pro.id,
+        proName: pro.name || "Unknown Pro",
+        date: selectedDate,
+        slot: selectedSlot,
+        description: description,
+        price: pro.price,
+        status: "pending",
+        createdAt: new Date().toISOString()
+      });
+      
+      Alert.alert("Confirmed", "Booking successful!", [
+        { text: "OK", onPress: () => navigation.navigate('Home') }
+      ]);
+    } catch (error) {
+      Alert.alert("Booking Error", error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -28,7 +65,7 @@ const BookingScreen = ({ navigation }) => {
         <View style={{ width: 28 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.sectionTitle}>1. CHOOSE A DATE</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateList}>
           {dates.map((item) => (
@@ -50,9 +87,28 @@ const BookingScreen = ({ navigation }) => {
         </View>
 
         <Text style={styles.sectionTitle}>3. MISSION DETAILS</Text>
-        <View style={styles.inputCard}><TextInput placeholder="Describe your problem here..." multiline style={styles.textInput} /></View>
-        <TouchableOpacity style={styles.photoButton}><Camera size={22} color="#1e293b" /><Text style={styles.photoButtonText}>+ Add a photo of the damage</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.totalButton} onPress={() => Alert.alert("Confirmed", "Booking successful!")}><Text style={styles.totalButtonText}>TOTAL ESTIMATED: 35€</Text></TouchableOpacity>
+        <View style={styles.inputCard}>
+          <TextInput 
+            placeholder="Describe your problem here..." 
+            multiline 
+            style={styles.textInput} 
+            value={description}
+            onChangeText={setDescription}
+          />
+        </View>
+        <TouchableOpacity style={styles.photoButton}>
+          <Camera size={22} color="#1e293b" />
+          <Text style={styles.photoButtonText}>+ Add a photo of the damage</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity style={styles.totalButton} onPress={handleBooking} disabled={loading}>
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.totalButtonText}>TOTAL ESTIMATED: {pro.price}€</Text>
+          )}
+        </TouchableOpacity>
+        <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -61,7 +117,7 @@ const BookingScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15, backgroundColor: '#fff' },
-  headerTitle: { fontSize: 17, fontWeight: '900' },
+  headerTitle: { fontSize: 17, fontWeight: '900', color: '#1e293b' },
   scrollContent: { padding: 20 },
   sectionTitle: { fontSize: 15, fontWeight: '800', marginBottom: 15, color: '#1e293b' },
   dateList: { flexDirection: 'row', marginBottom: 25 },
@@ -73,12 +129,12 @@ const styles = StyleSheet.create({
   slotContainer: { marginBottom: 25 },
   slotOption: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 15, borderRadius: 15, marginBottom: 10, borderWidth: 1, borderColor: '#f1f5f9' },
   slotOptionActive: { borderColor: '#3b82f6', backgroundColor: '#f0f7ff' },
-  slotText: { marginLeft: 10, fontSize: 15, color: '#64748b' },
-  inputCard: { backgroundColor: '#fff', borderRadius: 15, padding: 15, minHeight: 100, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0' },
-  textInput: { flex: 1, fontSize: 15, textAlignVertical: 'top' },
-  photoButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 15, borderWidth: 1, borderColor: '#e2e8f0', borderStyle: 'dashed', marginBottom: 30 },
-  photoButtonText: { marginLeft: 10, fontWeight: '600' },
-  totalButton: { backgroundColor: '#3b82f6', height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center' },
+  slotText: { marginLeft: 10, fontSize: 15, color: '#64748b', fontWeight: 'bold' },
+  inputCard: { backgroundColor: '#fff', borderRadius: 15, padding: 15, minHeight: 120, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
+  textInput: { flex: 1, fontSize: 15, textAlignVertical: 'top', color: '#1e293b' },
+  photoButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 15, borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', marginBottom: 30 },
+  photoButtonText: { marginLeft: 10, fontWeight: '600', color: '#475569' },
+  totalButton: { backgroundColor: '#3b82f6', height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', elevation: 4 },
   totalButtonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
 });
 

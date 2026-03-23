@@ -1,14 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Image, StyleSheet, Dimensions, Animated } from 'react-native';
+import React, { useRef, useState, useEffect } from 'react';
+import { View, Text, ScrollView, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, X, Home, User } from 'lucide-react-native';
-
-const ALL_PROS = [
-  { name: "Jean D.", job: "Plumber", rating: "4.9", price: "35", image: "https://randomuser.me/api/portraits/men/32.jpg", category: "Handyman" },
-  { name: "Sarah L.", job: "Gardener", rating: "5.0", price: "25", image: "https://randomuser.me/api/portraits/women/44.jpg", category: "Gardening" },
-  { name: "Marc K.", job: "IT Tech", rating: "4.8", price: "45", image: "https://randomuser.me/api/portraits/men/45.jpg", category: "IT Support" },
-  { name: "Julie B.", job: "Cleaner", rating: "4.7", price: "20", image: "https://randomuser.me/api/portraits/women/65.jpg", category: "Cleaning" },
-];
+import { db } from '../src/config/firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
 
 const AnimatedTouchable = ({ children, style, onPress }) => {
   const animatedValue = useRef(new Animated.Value(1)).current;
@@ -23,7 +18,41 @@ const AnimatedTouchable = ({ children, style, onPress }) => {
 
 const HomeScreen = ({ navigation }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const filteredPros = ALL_PROS.filter(pro => pro.category.toLowerCase().includes(searchQuery.toLowerCase()) || pro.job.toLowerCase().includes(searchQuery.toLowerCase()));
+  const [pros, setPros] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    // Real-time listener for all professionals
+    const unsubscribe = onSnapshot(collection(db, 'professionals'), (querySnapshot) => {
+      const fetchedPros = [];
+      querySnapshot.forEach((doc) => {
+        fetchedPros.push({ id: doc.id, ...doc.data() });
+      });
+      setPros(fetchedPros);
+      setLoading(false);
+      setRefreshing(false); // Also stop refreshing spinner if it was active
+    }, (error) => {
+      console.error("Firestore Realtime Error: ", error);
+      setPros([]); // If there's an error, empty the list rather than fake data
+      setLoading(false);
+      setRefreshing(false);
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const onRefresh = () => {
+    // We don't strictly need a heavy manual fetch since onSnapshot does it automatically,
+    // but we can simulate a manual refresh spin for UI feedback
+    setRefreshing(true);
+    setTimeout(() => setRefreshing(false), 1000);
+  };
+
+  const filteredPros = pros.filter(pro => 
+    (pro.category && pro.category.toLowerCase().includes(searchQuery.toLowerCase())) || 
+    (pro.job && pro.job.toLowerCase().includes(searchQuery.toLowerCase()))
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
@@ -32,13 +61,18 @@ const HomeScreen = ({ navigation }) => {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.iconButton}><MapPin size={22} color="#2563eb" /></TouchableOpacity>
-          <Text style={styles.headerTitle}>LocalServicesApp</Text>
+          <Text style={styles.headerTitle}>LocalServices</Text>
           <TouchableOpacity style={styles.iconButton}><Bell size={22} color="#2563eb" /><View style={styles.notifBadge} /></TouchableOpacity>
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView 
+          showsVerticalScrollIndicator={false} 
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        >
           <View style={styles.searchBar}>
-            <Search size={20} color="#94a3b8" /><TextInput placeholder="Search for a service..." style={styles.searchInput} value={searchQuery} onChangeText={setSearchQuery} />
+            <Search size={20} color="#94a3b8" />
+            <TextInput placeholder="Search for a service..." style={styles.searchInput} value={searchQuery} onChangeText={setSearchQuery} />
             {searchQuery !== '' && <TouchableOpacity onPress={() => setSearchQuery('')}><X size={18} color="#94a3b8" /></TouchableOpacity>}
           </View>
 
@@ -51,21 +85,26 @@ const HomeScreen = ({ navigation }) => {
           </View>
 
           <Text style={styles.sectionTitle}>{searchQuery ? `Results for "${searchQuery}"` : "Nearby Pros"}</Text>
-          {filteredPros.map((pro, index) => (
-            <AnimatedTouchable key={index} style={styles.proCardWrapper} onPress={() => navigation.navigate('ProfileDetail', { pro })}>
-              <View style={styles.proCard}>
-                <Image source={{ uri: pro.image }} style={styles.proImage} />
-                <View style={styles.proInfo}>
-                  <View style={styles.proNameRow}><Text style={styles.proName}>{pro.name}</Text><CheckCircle2 size={16} color="#3b82f6" /></View>
-                  <Text style={styles.proJob}>{pro.job}</Text>
+          
+          {loading ? (
+            <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 20 }} />
+          ) : (
+            filteredPros.map((pro, index) => (
+              <AnimatedTouchable key={pro.id || index} style={styles.proCardWrapper} onPress={() => navigation.navigate('ProfileDetail', { pro })}>
+                <View style={styles.proCard}>
+                  <Image source={{ uri: pro.image || "https://randomuser.me/api/portraits/lego/1.jpg" }} style={styles.proImage} />
+                  <View style={styles.proInfo}>
+                    <View style={styles.proNameRow}><Text style={styles.proName}>{pro.name}</Text><CheckCircle2 size={16} color="#3b82f6" /></View>
+                    <Text style={styles.proJob}>{pro.job}</Text>
+                  </View>
+                  <View style={styles.proRatingColumn}>
+                    <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating || "New"}</Text></View>
+                    <Text style={styles.priceText}>{pro.price ? `${pro.price}€/h` : "Quote"}</Text>
+                  </View>
                 </View>
-                <View style={styles.proRatingColumn}>
-                  <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating}</Text></View>
-                  <Text style={styles.priceText}>{pro.price}€/h</Text>
-                </View>
-              </View>
-            </AnimatedTouchable>
-          ))}
+              </AnimatedTouchable>
+            ))
+          )}
           <View style={{ height: 100 }} />
         </ScrollView>
       </SafeAreaView>
