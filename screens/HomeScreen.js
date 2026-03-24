@@ -1,9 +1,23 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, X, Home, User } from 'lucide-react-native';
-import { db } from '../src/config/firebase';
+import { auth, db } from '../src/config/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
+
+const CATEGORIES = [
+  { label: 'All', value: 'All', emoji: '✨' },
+  { label: 'Plumbing', value: 'Plumbing', emoji: '🔧' },
+  { label: 'Electrical', value: 'Electrical', emoji: '⚡' },
+  { label: 'Handyman', value: 'Handyman', emoji: '🔨' },
+  { label: 'Cleaning', value: 'Cleaning', emoji: '🧹' },
+  { label: 'Gardening', value: 'Gardening', emoji: '🌿' },
+  { label: 'IT Support', value: 'IT Support', emoji: '💻' },
+  { label: 'Carpentry', value: 'Carpentry', emoji: '🪚' },
+  { label: 'Painting', value: 'Painting', emoji: '🎨' },
+  { label: 'Moving', value: 'Moving', emoji: '📦' },
+  { label: 'Tutoring', value: 'Tutoring', emoji: '📚' },
+];
 
 const AnimatedTouchable = ({ children, style, onPress }) => {
   const animatedValue = useRef(new Animated.Value(1)).current;
@@ -18,9 +32,48 @@ const AnimatedTouchable = ({ children, style, onPress }) => {
 
 const HomeScreen = ({ navigation }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
   const [pros, setPros] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Background Animation values
+  const floatAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    // Floating animation for circle 1
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: 20,
+          duration: 3000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 3000,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+
+    // Pulse animation for circle 2
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.1,
+          duration: 4000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 4000,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
 
   useEffect(() => {
     // Real-time listener for all professionals
@@ -29,14 +82,24 @@ const HomeScreen = ({ navigation }) => {
       querySnapshot.forEach((doc) => {
         fetchedPros.push({ id: doc.id, ...doc.data() });
       });
+      console.log('Fetched Pros from Firebase:', fetchedPros);
       setPros(fetchedPros);
       setLoading(false);
-      setRefreshing(false); // Also stop refreshing spinner if it was active
+      setRefreshing(false);
     }, (error) => {
       console.error("Firestore Realtime Error: ", error);
-      setPros([]); // If there's an error, empty the list rather than fake data
       setLoading(false);
       setRefreshing(false);
+
+      if (error.code === 'permission-denied') {
+        Alert.alert(
+          "Access Denied",
+          "You don't have permission to view all services. This usually means your Firestore Security Rules only allow you to read your own documents.\n\nPlease check your Firebase Console Rules for the 'professionals' collection."
+        );
+      } else {
+        Alert.alert("Database Error", "Failed to load services: " + error.message);
+      }
+      setPros([]);
     });
 
     return unsubscribe;
@@ -49,15 +112,24 @@ const HomeScreen = ({ navigation }) => {
     setTimeout(() => setRefreshing(false), 1000);
   };
 
-  const filteredPros = pros.filter(pro => 
-    (pro.category && pro.category.toLowerCase().includes(searchQuery.toLowerCase())) || 
-    (pro.job && pro.job.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const filteredPros = pros.filter(pro => {
+    const trimmedQuery = searchQuery.trim().toLowerCase();
+    const matchesSearch = trimmedQuery === '' ||
+      (pro.category && pro.category.toLowerCase().includes(trimmedQuery)) ||
+      (pro.job && pro.job.toLowerCase().includes(trimmedQuery)) ||
+      (pro.name && pro.name.toLowerCase().includes(trimmedQuery));
+
+    const matchesCategory = selectedCategory === 'All' ||
+      (pro.category && typeof pro.category === 'string' &&
+        pro.category.toLowerCase() === selectedCategory.toLowerCase());
+
+    return matchesSearch && matchesCategory;
+  });
 
   return (
     <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
-      <View style={styles.circleDecorator1} />
-      <View style={styles.circleDecorator2} />
+      <Animated.View style={[styles.circleDecorator1, { transform: [{ translateY: floatAnim }] }]} />
+      <Animated.View style={[styles.circleDecorator2, { transform: [{ scale: pulseAnim }] }]} />
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.iconButton}><MapPin size={22} color="#2563eb" /></TouchableOpacity>
@@ -65,30 +137,55 @@ const HomeScreen = ({ navigation }) => {
           <TouchableOpacity style={styles.iconButton}><Bell size={22} color="#2563eb" /><View style={styles.notifBadge} /></TouchableOpacity>
         </View>
 
-        <ScrollView 
-          showsVerticalScrollIndicator={false} 
+        <ScrollView
+          showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
+          {/* Debug Info Banner */}
+          <View style={{ backgroundColor: '#fee2e2', padding: 10, borderRadius: 10, marginBottom: 15, borderWidth: 1, borderColor: '#ef4444' }}>
+            <Text style={{ fontSize: 10, color: '#b91c1c', fontWeight: 'bold' }}>DEBUG MODE</Text>
+            <Text style={{ fontSize: 12, color: '#b91c1c' }}>UID: {auth.currentUser?.uid || 'Unknown'}</Text>
+            <Text style={{ fontSize: 12, color: '#b91c1c' }}>Docs in DB: {pros.length} | Visible: {filteredPros.length}</Text>
+          </View>
           <View style={styles.searchBar}>
             <Search size={20} color="#94a3b8" />
             <TextInput placeholder="Search for a service..." style={styles.searchInput} value={searchQuery} onChangeText={setSearchQuery} />
             {searchQuery !== '' && <TouchableOpacity onPress={() => setSearchQuery('')}><X size={18} color="#94a3b8" /></TouchableOpacity>}
           </View>
 
-          <Text style={styles.sectionTitle}>Categories</Text>
-          <View style={styles.categoriesGrid}>
-            <CategoryItem title="Handyman" icon={<Wrench size={26} color="#2563eb"/>} color="#dbeafe" onPress={() => setSearchQuery('Handyman')} />
-            <CategoryItem title="IT Support" icon={<Cpu size={26} color="#0d9488"/>} color="#ccfbf1" onPress={() => setSearchQuery('IT Support')} />
-            <CategoryItem title="Gardening" icon={<Leaf size={26} color="#16a34a"/>} color="#dcfce7" onPress={() => setSearchQuery('Gardening')} />
-            <CategoryItem title="Cleaning" icon={<Sparkles size={26} color="#ca8a04"/>} color="#fef9c3" onPress={() => setSearchQuery('Cleaning')} />
-          </View>
+          <Text style={styles.sectionTitle}>Explore Categories</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.categoriesScroll}
+            contentContainerStyle={styles.categoriesContent}
+          >
+            {CATEGORIES.map((cat) => (
+              <TouchableOpacity
+                key={cat.value}
+                style={[
+                  styles.categoryPill,
+                  selectedCategory === cat.value && styles.categoryPillActive
+                ]}
+                onPress={() => setSelectedCategory(cat.value)}
+              >
+                <Text style={styles.categoryEmoji}>{cat.emoji}</Text>
+                <Text style={[
+                  styles.categoryLabel,
+                  selectedCategory === cat.value && styles.categoryLabelActive
+                ]}>
+                  {cat.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
           <Text style={styles.sectionTitle}>{searchQuery ? `Results for "${searchQuery}"` : "Nearby Pros"}</Text>
-          
+
           {loading ? (
             <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 20 }} />
-          ) : (
+          ) : filteredPros.length > 0 ? (
             filteredPros.map((pro, index) => (
               <AnimatedTouchable key={pro.id || index} style={styles.proCardWrapper} onPress={() => navigation.navigate('ProfileDetail', { pro })}>
                 <View style={styles.proCard}>
@@ -104,6 +201,17 @@ const HomeScreen = ({ navigation }) => {
                 </View>
               </AnimatedTouchable>
             ))
+          ) : (
+            <View style={styles.emptyContainer}>
+              <Sparkles size={48} color="#94a3b8" style={{ marginBottom: 15, opacity: 0.5 }} />
+              <Text style={styles.emptyText}>No services found matching your criteria.</Text>
+              <TouchableOpacity
+                style={styles.resetFilterBtn}
+                onPress={() => { setSearchQuery(''); setSelectedCategory('All'); }}
+              >
+                <Text style={styles.resetFilterText}>Clear All Filters</Text>
+              </TouchableOpacity>
+            </View>
           )}
           <View style={{ height: 100 }} />
         </ScrollView>
@@ -111,7 +219,7 @@ const HomeScreen = ({ navigation }) => {
 
       <View style={styles.bottomTabContainer}>
         <View style={styles.bottomTabContent}>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}><Home size={24} color="#2563eb" /><Text style={[styles.tabLabel, {color: '#2563eb'}]}>Home</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}><Home size={24} color="#2563eb" /><Text style={[styles.tabLabel, { color: '#2563eb' }]}>Home</Text></TouchableOpacity>
           <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}><User size={24} color="#94a3b8" /><Text style={styles.tabLabel}>Profile</Text></TouchableOpacity>
         </View>
       </View>
@@ -136,12 +244,35 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: 24 },
   searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 18, paddingHorizontal: 15, paddingVertical: 12, elevation: 5 },
   searchInput: { marginLeft: 10, flex: 1, color: '#334155' },
-  sectionTitle: { fontWeight: '800', color: '#64748b', marginTop: 30, marginBottom: 15, textTransform: 'uppercase', fontSize: 11 },
-  categoriesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  categoryCardWrapper: { width: '48%', marginBottom: 16 },
-  categoryCard: { width: '100%', padding: 20, borderRadius: 25, alignItems: 'center', elevation: 4 },
-  iconCircle: { backgroundColor: 'rgba(255, 255, 255, 0.6)', padding: 10, borderRadius: 15, marginBottom: 10 },
-  categoryText: { fontWeight: 'bold', color: '#1e293b', fontSize: 14 },
+  sectionTitle: { fontWeight: '800', color: '#64748b', marginTop: 25, marginBottom: 15, textTransform: 'uppercase', fontSize: 12, letterSpacing: 1 },
+  categoriesScroll: { marginHorizontal: -24 },
+  categoriesContent: { paddingHorizontal: 24, paddingBottom: 5 },
+  categoryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 100,
+    marginRight: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+  },
+  categoryPillActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#2563eb',
+    elevation: 4,
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  categoryEmoji: { fontSize: 18, marginRight: 8 },
+  categoryLabel: { fontSize: 14, fontWeight: '600', color: '#475569' },
+  categoryLabelActive: { color: '#fff' },
   proCardWrapper: { marginBottom: 15 },
   proCard: { backgroundColor: '#fff', borderRadius: 22, padding: 15, flexDirection: 'row', alignItems: 'center', elevation: 4 },
   proImage: { width: 60, height: 60, borderRadius: 18 },
@@ -156,7 +287,11 @@ const styles = StyleSheet.create({
   bottomTabContainer: { position: 'absolute', bottom: 0, width: '100%', paddingBottom: 25, paddingHorizontal: 20 },
   bottomTabContent: { flexDirection: 'row', backgroundColor: '#ffffff', height: 75, borderRadius: 30, alignItems: 'center', justifyContent: 'space-around', elevation: 20 },
   tabItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
-  tabLabel: { fontSize: 12, fontWeight: '600', marginTop: 4, color: '#94a3b8' }
+  tabLabel: { fontSize: 12, fontWeight: '600', marginTop: 4, color: '#94a3b8' },
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', marginTop: 40, padding: 30, backgroundColor: '#fff', borderRadius: 25, elevation: 1 },
+  emptyText: { color: '#64748b', fontSize: 16, textAlign: 'center', marginBottom: 20 },
+  resetFilterBtn: { backgroundColor: '#eff6ff', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 15, borderWidth: 1, borderColor: '#3b82f6' },
+  resetFilterText: { color: '#3b82f6', fontWeight: 'bold' }
 });
 
 export default HomeScreen;
