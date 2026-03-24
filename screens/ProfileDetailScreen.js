@@ -178,8 +178,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>About Me</Text>
           <Text style={styles.aboutText}>
-            Hello, my name is {pro.name}. I am a very dedicated {pro.job || 'professional'}. 
-            I have years of experience providing top-quality service. Customer satisfaction is my highest priority!
+            {pro.description ? pro.description : `Hello, my name is ${pro.name}. I am a very dedicated ${pro.job || 'professional'}. I have years of experience providing top-quality service. Customer satisfaction is my highest priority!`}
           </Text>
         </View>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, 
   Text, 
@@ -20,22 +20,58 @@ import {
   Shield, 
   PlusCircle, 
   X,
-  MapPin 
+  MapPin,
+  ChevronDown
 } from 'lucide-react-native';
+
+const CATEGORIES = [
+  { label: '🔧 Plumbing',     value: 'Plumbing' },
+  { label: '⚡ Electrical',   value: 'Electrical' },
+  { label: '🔨 Handyman',     value: 'Handyman' },
+  { label: '🧹 Cleaning',     value: 'Cleaning' },
+  { label: '🌿 Gardening',    value: 'Gardening' },
+  { label: '💻 IT Support',   value: 'IT Support' },
+  { label: '🪚 Carpentry',    value: 'Carpentry' },
+  { label: '🎨 Painting',     value: 'Painting' },
+  { label: '📦 Moving',       value: 'Moving' },
+  { label: '📚 Tutoring',     value: 'Tutoring' },
+];
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { auth, db } from '../src/config/firebase';
+import { auth, db, storage } from '../src/config/firebase';
 import { signOut } from 'firebase/auth';
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+// react-native-image-picker removed — using built-in Alert for image URL input
 
 const ProfileScreen = ({ navigation }) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [serviceName, setServiceName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
   const [hourlyPrice, setHourlyPrice] = useState('');
   const [location, setLocation] = useState('');
+  const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [imageInputText, setImageInputText] = useState('');
+  const [showImageInput, setShowImageInput] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [myServices, setMyServices] = useState([]);
 
   const currentUser = auth.currentUser;
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const q = query(collection(db, 'professionals'), where('userId', '==', currentUser.uid));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const services = [];
+      snapshot.forEach((doc) => {
+        services.push({ id: doc.id, ...doc.data() });
+      });
+      setMyServices(services);
+    });
+    return unsubscribe;
+  }, [currentUser]);
   const userName = currentUser?.displayName || 'Guest User';
   const userEmail = currentUser?.email || 'Not logged in';
 
@@ -48,28 +84,61 @@ const ProfileScreen = ({ navigation }) => {
     }
   };
 
+  const handleImagePick = () => {
+    setImageInputText(imageUrl);
+    setShowImageInput(true);
+  };
+
+  const confirmImageUrl = () => {
+    if (imageInputText.trim()) {
+      setImageUrl(imageInputText.trim());
+    }
+    setShowImageInput(false);
+  };
+
+  const uploadImage = async (uri) => {
+    if (!uri || uri.startsWith('http')) return uri; // Already a remote URL or empty
+    const response = await fetch(uri);
+    const blob = await response.blob();
+    
+    // Generate a unique filename
+    const filename = `services/${currentUser?.uid}_${Date.now()}.jpg`;
+    const storageRef = ref(storage, filename);
+    
+    await uploadBytes(storageRef, blob);
+    const downloadUrl = await getDownloadURL(storageRef);
+    return downloadUrl;
+  };
+
   const handlePublishService = async () => {
-    if (!serviceName || !jobTitle || !hourlyPrice || !location) {
-      Alert.alert("Error", "Please fill in all fields, including your location.");
+    if (!serviceName || !selectedCategory || !jobTitle || !hourlyPrice || !location) {
+      Alert.alert("Error", "Please fill in all required fields including a category.");
       return;
     }
     
     setLoading(true);
     try {
+      let finalImageUrl = 'https://randomuser.me/api/portraits/men/1.jpg';
+      if (imageUrl) {
+        finalImageUrl = await uploadImage(imageUrl);
+      }
+
       await addDoc(collection(db, 'professionals'), {
         name: serviceName,
         job: jobTitle,
         price: hourlyPrice,
         location: location,
         rating: "New",
-        category: jobTitle,
+        category: selectedCategory,
+        description: description,
+        image: finalImageUrl,
         userId: currentUser?.uid || "anonymous",
         createdAt: new Date().toISOString()
       });
       
       Alert.alert(
         "Success", 
-        `Your service "${jobTitle}" has been published and is now visible on the Home page!`,
+        `Your service "${jobTitle}" (${selectedCategory}) has been published and is now visible on the Home page!`,
         [
           {
             text: "OK",
@@ -77,9 +146,14 @@ const ProfileScreen = ({ navigation }) => {
               setModalVisible(false);
               setServiceName('');
               setJobTitle('');
+              setSelectedCategory('');
+              setShowCategoryPicker(false);
               setHourlyPrice('');
               setLocation('');
-              navigation.navigate('Home');
+              setDescription('');
+              setImageUrl('');
+              setImageInputText('');
+              setShowImageInput(false);
             }
           }
         ]
@@ -113,6 +187,24 @@ const ProfileScreen = ({ navigation }) => {
         {/* SECTION : AJOUT DE SERVICE */}
         <View style={styles.menuSection}>
           <Text style={styles.menuTitle}>Service Provider</Text>
+          
+          {myServices.map((service) => (
+            <TouchableOpacity 
+              key={service.id}
+              style={[styles.menuItem, { backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1 }]} 
+              onPress={() => navigation.navigate('ProfileDetail', { pro: service })}
+            >
+              <View style={styles.menuLeft}>
+                <Image source={{ uri: service.image || 'https://randomuser.me/api/portraits/men/1.jpg' }} style={{ width: 45, height: 45, borderRadius: 12 }} />
+                <View style={{ marginLeft: 15 }}>
+                  <Text style={[styles.menuText, { marginLeft: 0 }]}>{service.name}</Text>
+                  <Text style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>{service.job}</Text>
+                </View>
+              </View>
+              <ChevronRight size={20} color="#94a3b8" />
+            </TouchableOpacity>
+          ))}
+
           <TouchableOpacity 
             style={[styles.menuItem, { backgroundColor: '#eff6ff', borderColor: '#3b82f6', borderWidth: 1 }]} 
             onPress={() => setModalVisible(true)}
@@ -121,7 +213,7 @@ const ProfileScreen = ({ navigation }) => {
               <View style={[styles.iconBox, { backgroundColor: '#3b82f6' }]}>
                 <PlusCircle size={22} color="#fff" />
               </View>
-              <Text style={[styles.menuText, { color: '#1e40af' }]}>Add Your Service</Text>
+              <Text style={[styles.menuText, { color: '#1e40af' }]}>{myServices.length > 0 ? "Add Another Service" : "Add Your Service"}</Text>
             </View>
             <ChevronRight size={20} color="#3b82f6" />
           </TouchableOpacity>
@@ -190,7 +282,36 @@ const ProfileScreen = ({ navigation }) => {
                 onChangeText={setServiceName}
               />
 
-              <Text style={styles.label}>Job Title (Service Type)</Text>
+              <Text style={styles.label}>Category <Text style={{ color: '#ef4444' }}>*</Text></Text>
+              <TouchableOpacity
+                style={[styles.input, styles.categorySelector]}
+                onPress={() => setShowCategoryPicker(v => !v)}
+              >
+                <Text style={{ color: selectedCategory ? '#1e293b' : '#94a3b8', fontSize: 16, flex: 1 }}>
+                  {selectedCategory
+                    ? CATEGORIES.find(c => c.value === selectedCategory)?.label || selectedCategory
+                    : 'Select a category...'}
+                </Text>
+                <ChevronDown size={18} color="#94a3b8" />
+              </TouchableOpacity>
+              {showCategoryPicker && (
+                <View style={styles.categoryDropdown}>
+                  {CATEGORIES.map(cat => (
+                    <TouchableOpacity
+                      key={cat.value}
+                      style={[styles.categoryOption, selectedCategory === cat.value && styles.categoryOptionSelected]}
+                      onPress={() => { setSelectedCategory(cat.value); setShowCategoryPicker(false); }}
+                    >
+                      <Text style={[styles.categoryOptionText, selectedCategory === cat.value && { color: '#2563eb', fontWeight: '700' }]}>
+                        {cat.label}
+                      </Text>
+                      {selectedCategory === cat.value && <Text style={{ color: '#2563eb' }}>✓</Text>}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              <Text style={styles.label}>Job Title (specific role)</Text>
               <TextInput 
                 style={styles.input} 
                 placeholder="e.g. Professional Plumber" 
@@ -217,6 +338,40 @@ const ProfileScreen = ({ navigation }) => {
                   onChangeText={setLocation}
                 />
               </View>
+
+              <Text style={styles.label}>Profile Picture (Optional)</Text>
+              <TouchableOpacity style={styles.imagePickerBtn} onPress={handleImagePick}>
+                {imageUrl ? (
+                  <Image source={{ uri: imageUrl }} style={styles.previewImage} />
+                ) : (
+                  <Text style={styles.imagePickerText}>Tap to enter an image URL</Text>
+                )}
+              </TouchableOpacity>
+              {showImageInput && (
+                <View style={{ marginTop: 8 }}>
+                  <TextInput
+                    style={[styles.input, { marginBottom: 6 }]}
+                    placeholder="Paste image URL here..."
+                    value={imageInputText}
+                    onChangeText={setImageInputText}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                  />
+                  <TouchableOpacity style={[styles.publishBtn, { marginTop: 0, marginBottom: 8, paddingVertical: 12 }]} onPress={confirmImageUrl}>
+                    <Text style={styles.publishBtnText}>Confirm URL</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <Text style={styles.label}>About Your Service</Text>
+              <TextInput 
+                style={[styles.input, { height: 100 }]} 
+                placeholder="Describe your experience and services..." 
+                multiline
+                textAlignVertical="top"
+                value={description}
+                onChangeText={setDescription}
+              />
 
               <TouchableOpacity style={styles.publishBtn} onPress={handlePublishService} disabled={loading}>
                 {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.publishBtnText}>Publish My Service</Text>}
@@ -252,7 +407,15 @@ const styles = StyleSheet.create({
   inputWithIconContainer: { flexDirection: 'row', alignItems: 'center', position: 'relative' },
   inputIcon: { position: 'absolute', left: 15, zIndex: 1 },
   publishBtn: { backgroundColor: '#3b82f6', padding: 18, borderRadius: 15, alignItems: 'center', marginTop: 30, marginBottom: 20 },
-  publishBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' }
+  publishBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  imagePickerBtn: { backgroundColor: '#f1f5f9', borderRadius: 12, height: 120, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed' },
+  imagePickerText: { color: '#64748b', fontSize: 14, fontWeight: '500' },
+  previewImage: { width: '100%', height: '100%', resizeMode: 'cover' },
+  categorySelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  categoryDropdown: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', marginTop: 4, elevation: 6, zIndex: 10 },
+  categoryOption: { paddingHorizontal: 16, paddingVertical: 13, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  categoryOptionSelected: { backgroundColor: '#eff6ff' },
+  categoryOptionText: { fontSize: 15, color: '#334155' },
 });
 
 export default ProfileScreen;
