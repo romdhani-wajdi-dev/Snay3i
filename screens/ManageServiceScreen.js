@@ -1,0 +1,811 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  ActivityIndicator,
+  Alert,
+  Animated,
+  RefreshControl,
+  Dimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  ChevronLeft,
+  Calendar,
+  DollarSign,
+  TrendingUp,
+  TrendingDown,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Briefcase,
+  Users,
+  BarChart3,
+  Star,
+  AlertCircle,
+} from 'lucide-react-native';
+import { auth, db } from '../src/config/firebase';
+import {
+  collection,
+  query,
+  where,
+  onSnapshot,
+  doc,
+  updateDoc,
+  addDoc,
+} from 'firebase/firestore';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+const ManageServiceScreen = ({ navigation }) => {
+  const [bookings, setBookings] = useState([]);
+  const [myServices, setMyServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [earningsPeriod, setEarningsPeriod] = useState('daily'); // daily | weekly | monthly
+  const [fadeAnim] = useState(new Animated.Value(0));
+
+  const currentUser = auth.currentUser;
+  const userName = currentUser?.displayName || 'Provider';
+
+  // Generate calendar dates (7 days back + today + 7 days forward)
+  const calendarDates = useMemo(() => {
+    const dates = [];
+    const now = new Date();
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    for (let i = -7; i <= 14; i++) {
+      const d = new Date();
+      d.setDate(now.getDate() + i);
+      dates.push({
+        id: d.toISOString().split('T')[0],
+        dayName: dayNames[d.getDay()],
+        dayNumber: d.getDate().toString(),
+        month: monthNames[d.getMonth()],
+        isToday: i === 0,
+      });
+    }
+    return dates;
+  }, []);
+
+  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+
+  // Fetch bookings + services from Firestore
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const bookingsQuery = query(
+      collection(db, 'bookings'),
+      where('proUserId', '==', currentUser.uid)
+    );
+
+    const servicesQuery = query(
+      collection(db, 'professionals'),
+      where('userId', '==', currentUser.uid)
+    );
+
+    const unsubBookings = onSnapshot(bookingsQuery, (snapshot) => {
+      const items = [];
+      snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
+      setBookings(items);
+      setLoading(false);
+      setRefreshing(false);
+    });
+
+    const unsubServices = onSnapshot(servicesQuery, (snapshot) => {
+      const items = [];
+      snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
+      setMyServices(items);
+    });
+
+    // Fade in animation
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 600,
+      useNativeDriver: true,
+    }).start();
+
+    return () => {
+      unsubBookings();
+      unsubServices();
+    };
+  }, [currentUser]);
+
+  // Derived data
+  const todayBookings = useMemo(
+    () => bookings.filter((b) => b.date === todayStr),
+    [bookings, todayStr]
+  );
+
+  const selectedDateBookings = useMemo(
+    () => bookings.filter((b) => b.date === selectedDate),
+    [bookings, selectedDate]
+  );
+
+  const acceptedBookings = useMemo(
+    () => bookings.filter((b) => b.status === 'accepted'),
+    [bookings]
+  );
+
+  const totalEarned = useMemo(
+    () => acceptedBookings.reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0),
+    [acceptedBookings]
+  );
+
+  const acceptanceRate = useMemo(() => {
+    const decided = bookings.filter((b) => b.status === 'accepted' || b.status === 'rejected');
+    if (decided.length === 0) return 100;
+    const accepted = decided.filter((b) => b.status === 'accepted').length;
+    return Math.round((accepted / decided.length) * 100);
+  }, [bookings]);
+
+  // Earnings by period
+  const earningsData = useMemo(() => {
+    const now = new Date();
+    const getDateObj = (dateStr) => new Date(dateStr + 'T00:00:00');
+
+    const filterByRange = (daysBack) => {
+      const cutoff = new Date();
+      cutoff.setDate(now.getDate() - daysBack);
+      return acceptedBookings
+        .filter((b) => getDateObj(b.date) >= cutoff && getDateObj(b.date) <= now)
+        .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
+    };
+
+    const daily = acceptedBookings
+      .filter((b) => b.date === todayStr)
+      .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
+
+    const weekly = filterByRange(7);
+    const monthly = filterByRange(30);
+
+    // Previous period for comparison
+    const prevDaily = acceptedBookings
+      .filter((b) => {
+        const yesterday = new Date();
+        yesterday.setDate(now.getDate() - 1);
+        return b.date === yesterday.toISOString().split('T')[0];
+      })
+      .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
+
+    const prevWeekly = (() => {
+      const start = new Date();
+      start.setDate(now.getDate() - 14);
+      const end = new Date();
+      end.setDate(now.getDate() - 7);
+      return acceptedBookings
+        .filter((b) => getDateObj(b.date) >= start && getDateObj(b.date) < end)
+        .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
+    })();
+
+    const prevMonthly = (() => {
+      const start = new Date();
+      start.setDate(now.getDate() - 60);
+      const end = new Date();
+      end.setDate(now.getDate() - 30);
+      return acceptedBookings
+        .filter((b) => getDateObj(b.date) >= start && getDateObj(b.date) < end)
+        .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
+    })();
+
+    return {
+      daily: { amount: daily, prev: prevDaily },
+      weekly: { amount: weekly, prev: prevWeekly },
+      monthly: { amount: monthly, prev: prevMonthly },
+    };
+  }, [acceptedBookings, todayStr]);
+
+  const currentEarnings = earningsData[earningsPeriod];
+  const earningsChange = currentEarnings.prev > 0
+    ? Math.round(((currentEarnings.amount - currentEarnings.prev) / currentEarnings.prev) * 100)
+    : currentEarnings.amount > 0 ? 100 : 0;
+
+  // Booking actions
+  const handleAction = async (booking, newStatus) => {
+    try {
+      await updateDoc(doc(db, 'bookings', booking.id), { status: newStatus });
+
+      // Notify client
+      if (booking.userId) {
+        await addDoc(collection(db, 'notifications'), {
+          targetUserId: booking.userId,
+          type: 'booking_response',
+          message: `${userName} has ${newStatus === 'accepted' ? 'accepted' : 'rejected'} your booking for ${booking.date}.`,
+          read: false,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      Alert.alert(
+        newStatus === 'accepted' ? '✅ Accepted' : '❌ Rejected',
+        `Booking ${newStatus}. Client has been notified.`
+      );
+    } catch (error) {
+      Alert.alert('Error', error.message);
+    }
+  };
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    // onSnapshot will handle the refresh
+    setTimeout(() => setRefreshing(false), 1500);
+  }, []);
+
+  const getStatusStyle = (status) => {
+    switch (status) {
+      case 'accepted': return { bg: '#dcfce7', text: '#16a34a', label: 'Accepted' };
+      case 'rejected': return { bg: '#fef2f2', text: '#dc2626', label: 'Rejected' };
+      default: return { bg: '#fef3c7', text: '#d97706', label: 'Pending' };
+    }
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#3b82f6" />
+          <Text style={styles.loadingText}>Loading your dashboard...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <ChevronLeft size={28} color="#1e293b" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>Dashboard</Text>
+          <Text style={styles.headerGreeting}>Welcome back, {userName.split(' ')[0]}! 👋</Text>
+        </View>
+      </View>
+
+      <Animated.ScrollView
+        style={{ opacity: fadeAnim }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#3b82f6']} />
+        }
+      >
+
+        {/* ═══════ QUICK STATS ═══════ */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.statsRow}
+        >
+          <View style={[styles.statCard, { backgroundColor: '#eff6ff' }]}>
+            <View style={[styles.statIcon, { backgroundColor: '#3b82f6' }]}>
+              <Calendar size={20} color="#fff" />
+            </View>
+            <Text style={styles.statValue}>{todayBookings.length}</Text>
+            <Text style={styles.statLabel}>Today</Text>
+          </View>
+
+          <View style={[styles.statCard, { backgroundColor: '#f0fdf4' }]}>
+            <View style={[styles.statIcon, { backgroundColor: '#22c55e' }]}>
+              <DollarSign size={20} color="#fff" />
+            </View>
+            <Text style={styles.statValue}>{totalEarned}€</Text>
+            <Text style={styles.statLabel}>Total Earned</Text>
+          </View>
+
+          <View style={[styles.statCard, { backgroundColor: '#fef3c7' }]}>
+            <View style={[styles.statIcon, { backgroundColor: '#f59e0b' }]}>
+              <Star size={20} color="#fff" />
+            </View>
+            <Text style={styles.statValue}>{acceptanceRate}%</Text>
+            <Text style={styles.statLabel}>Accept Rate</Text>
+          </View>
+
+          <View style={[styles.statCard, { backgroundColor: '#fdf2f8' }]}>
+            <View style={[styles.statIcon, { backgroundColor: '#ec4899' }]}>
+              <Briefcase size={20} color="#fff" />
+            </View>
+            <Text style={styles.statValue}>{myServices.length}</Text>
+            <Text style={styles.statLabel}>Services</Text>
+          </View>
+
+          <View style={[styles.statCard, { backgroundColor: '#f5f3ff' }]}>
+            <View style={[styles.statIcon, { backgroundColor: '#8b5cf6' }]}>
+              <Users size={20} color="#fff" />
+            </View>
+            <Text style={styles.statValue}>{bookings.length}</Text>
+            <Text style={styles.statLabel}>All Bookings</Text>
+          </View>
+        </ScrollView>
+
+        {/* ═══════ EARNINGS OVERVIEW ═══════ */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>💰 Earnings Overview</Text>
+          <View style={styles.earningsCard}>
+            {/* Period Tabs */}
+            <View style={styles.periodTabs}>
+              {['daily', 'weekly', 'monthly'].map((p) => (
+                <TouchableOpacity
+                  key={p}
+                  style={[styles.periodTab, earningsPeriod === p && styles.periodTabActive]}
+                  onPress={() => setEarningsPeriod(p)}
+                >
+                  <Text style={[styles.periodTabText, earningsPeriod === p && styles.periodTabTextActive]}>
+                    {p.charAt(0).toUpperCase() + p.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Amount */}
+            <View style={styles.earningsAmountRow}>
+              <Text style={styles.earningsAmount}>{currentEarnings.amount}€</Text>
+              <View style={[
+                styles.changeBadge,
+                { backgroundColor: earningsChange >= 0 ? '#dcfce7' : '#fef2f2' }
+              ]}>
+                {earningsChange >= 0 ? (
+                  <TrendingUp size={14} color="#16a34a" />
+                ) : (
+                  <TrendingDown size={14} color="#dc2626" />
+                )}
+                <Text style={[
+                  styles.changeText,
+                  { color: earningsChange >= 0 ? '#16a34a' : '#dc2626' }
+                ]}>
+                  {earningsChange >= 0 ? '+' : ''}{earningsChange}%
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.earningsSubtext}>
+              vs previous {earningsPeriod === 'daily' ? 'day' : earningsPeriod === 'weekly' ? 'week' : 'month'}
+            </Text>
+
+            {/* Progress Bar */}
+            <View style={styles.progressBarBg}>
+              <View style={[
+                styles.progressBarFill,
+                {
+                  width: `${Math.min(100, currentEarnings.prev > 0
+                    ? (currentEarnings.amount / currentEarnings.prev) * 100
+                    : currentEarnings.amount > 0 ? 100 : 0
+                  )}%`,
+                  backgroundColor: earningsChange >= 0 ? '#22c55e' : '#f59e0b',
+                }
+              ]} />
+            </View>
+          </View>
+        </View>
+
+        {/* ═══════ TODAY'S BOOKINGS ═══════ */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>📋 Today's Reservations</Text>
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>{todayBookings.length}</Text>
+            </View>
+          </View>
+
+          {todayBookings.length === 0 ? (
+            <View style={styles.emptyState}>
+              <AlertCircle size={48} color="#cbd5e1" />
+              <Text style={styles.emptyTitle}>No bookings today</Text>
+              <Text style={styles.emptySubtext}>Enjoy your free time! Check back later for new requests.</Text>
+            </View>
+          ) : (
+            todayBookings.map((booking) => {
+              const status = getStatusStyle(booking.status);
+              return (
+                <View key={booking.id} style={styles.bookingCard}>
+                  <View style={styles.bookingHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.bookingClient}>{booking.userName || 'Client'}</Text>
+                      <Text style={styles.bookingService}>{booking.proName || 'Service'}</Text>
+                    </View>
+                    <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
+                      <Text style={[styles.statusText, { color: status.text }]}>{status.label}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.bookingDetails}>
+                    <View style={styles.bookingDetail}>
+                      <Clock size={14} color="#64748b" />
+                      <Text style={styles.bookingDetailText}>{booking.slot || 'TBD'}</Text>
+                    </View>
+                    <View style={styles.bookingDetail}>
+                      <DollarSign size={14} color="#64748b" />
+                      <Text style={styles.bookingDetailText}>{booking.price}€</Text>
+                    </View>
+                  </View>
+
+                  {booking.description ? (
+                    <Text style={styles.bookingDesc} numberOfLines={2}>{booking.description}</Text>
+                  ) : null}
+
+                  {booking.status === 'pending' && (
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.acceptBtn]}
+                        onPress={() => handleAction(booking, 'accepted')}
+                      >
+                        <CheckCircle2 size={18} color="#fff" />
+                        <Text style={styles.actionBtnText}>Accept</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.rejectBtn]}
+                        onPress={() => handleAction(booking, 'rejected')}
+                      >
+                        <XCircle size={18} color="#fff" />
+                        <Text style={styles.actionBtnText}>Reject</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        {/* ═══════ CALENDAR DATE PICKER ═══════ */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>📅 Browse by Date</Text>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.calendarRow}
+          >
+            {calendarDates.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => setSelectedDate(item.id)}
+                style={[
+                  styles.calendarDay,
+                  selectedDate === item.id && styles.calendarDaySelected,
+                  item.isToday && selectedDate !== item.id && styles.calendarDayToday,
+                ]}
+              >
+                <Text style={[
+                  styles.calendarDayName,
+                  selectedDate === item.id && styles.calendarDayTextActive
+                ]}>{item.dayName}</Text>
+                <Text style={[
+                  styles.calendarDayNumber,
+                  selectedDate === item.id && styles.calendarDayTextActive
+                ]}>{item.dayNumber}</Text>
+                <Text style={[
+                  styles.calendarMonth,
+                  selectedDate === item.id && styles.calendarDayTextActive
+                ]}>{item.month}</Text>
+                {item.isToday && (
+                  <View style={[
+                    styles.todayDot,
+                    selectedDate === item.id && { backgroundColor: '#fff' }
+                  ]} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* Selected Date Bookings */}
+          <View style={styles.selectedDateHeader}>
+            <Text style={styles.selectedDateTitle}>
+              {selectedDate === todayStr ? "Today's" : selectedDate} Bookings
+            </Text>
+            <Text style={styles.selectedDateCount}>
+              {selectedDateBookings.length} booking{selectedDateBookings.length !== 1 ? 's' : ''}
+            </Text>
+          </View>
+
+          {selectedDateBookings.length === 0 ? (
+            <View style={styles.emptyStateSmall}>
+              <Calendar size={32} color="#cbd5e1" />
+              <Text style={styles.emptySmallText}>No bookings for this date</Text>
+            </View>
+          ) : (
+            selectedDateBookings.map((booking) => {
+              const status = getStatusStyle(booking.status);
+              return (
+                <View key={booking.id} style={styles.bookingCardCompact}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.bookingClient}>{booking.userName || 'Client'}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+                      <Clock size={12} color="#94a3b8" />
+                      <Text style={[styles.bookingDetailText, { marginLeft: 4 }]}>{booking.slot}</Text>
+                      <Text style={[styles.bookingDetailText, { marginLeft: 12 }]}>{booking.price}€</Text>
+                    </View>
+                  </View>
+                  <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
+                    <Text style={[styles.statusText, { color: status.text }]}>{status.label}</Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        {/* ═══════ SERVICES SUMMARY ═══════ */}
+        <View style={[styles.section, { marginBottom: 40 }]}>
+          <Text style={styles.sectionTitle}>🛠️ Your Services</Text>
+          {myServices.length === 0 ? (
+            <View style={styles.emptyStateSmall}>
+              <Briefcase size={32} color="#cbd5e1" />
+              <Text style={styles.emptySmallText}>No services yet. Add one from your Profile!</Text>
+            </View>
+          ) : (
+            myServices.map((svc) => {
+              const svcBookings = bookings.filter(b => b.proId === svc.id);
+              const svcEarned = svcBookings
+                .filter(b => b.status === 'accepted')
+                .reduce((s, b) => s + (parseFloat(b.price) || 0), 0);
+              return (
+                <View key={svc.id} style={styles.serviceRow}>
+                  <View style={[styles.serviceDot, {
+                    backgroundColor:
+                      svc.category === 'Plumbing' ? '#3b82f6' :
+                      svc.category === 'Electrical' ? '#f59e0b' :
+                      svc.category === 'Cleaning' ? '#22c55e' :
+                      svc.category === 'Gardening' ? '#10b981' :
+                      svc.category === 'IT Support' ? '#8b5cf6' :
+                      '#64748b'
+                  }]} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.serviceName}>{svc.job || svc.name}</Text>
+                    <Text style={styles.serviceCategory}>{svc.category} · {svc.price}€/h</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.serviceBookingCount}>{svcBookings.length} bookings</Text>
+                    <Text style={styles.serviceEarned}>{svcEarned}€ earned</Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+      </Animated.ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 12, color: '#64748b', fontSize: 15 },
+
+  // Header
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    elevation: 2,
+  },
+  backBtn: { padding: 4, marginRight: 8 },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#1e293b' },
+  headerGreeting: { fontSize: 13, color: '#64748b', marginTop: 2 },
+
+  // Quick Stats
+  statsRow: { paddingHorizontal: 16, paddingVertical: 20, gap: 12 },
+  statCard: {
+    width: 130,
+    padding: 16,
+    borderRadius: 20,
+    alignItems: 'center',
+  },
+  statIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  statValue: { fontSize: 22, fontWeight: '900', color: '#1e293b' },
+  statLabel: { fontSize: 12, color: '#64748b', marginTop: 4, fontWeight: '600' },
+
+  // Section
+  section: { paddingHorizontal: 20, marginTop: 8 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: '#1e293b', marginBottom: 14 },
+  countBadge: {
+    backgroundColor: '#3b82f6',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginLeft: 10,
+    marginBottom: 14,
+  },
+  countBadgeText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+
+  // Earnings Card
+  earningsCard: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 20,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    marginBottom: 20,
+  },
+  periodTabs: {
+    flexDirection: 'row',
+    backgroundColor: '#f1f5f9',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 18,
+  },
+  periodTab: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderRadius: 10,
+  },
+  periodTabActive: { backgroundColor: '#3b82f6' },
+  periodTabText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
+  periodTabTextActive: { color: '#fff' },
+  earningsAmountRow: { flexDirection: 'row', alignItems: 'center' },
+  earningsAmount: { fontSize: 36, fontWeight: '900', color: '#1e293b' },
+  changeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    marginLeft: 12,
+  },
+  changeText: { fontSize: 13, fontWeight: '700', marginLeft: 4 },
+  earningsSubtext: { fontSize: 13, color: '#94a3b8', marginTop: 4 },
+  progressBarBg: {
+    height: 8,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 4,
+    marginTop: 16,
+    overflow: 'hidden',
+  },
+  progressBarFill: {
+    height: 8,
+    borderRadius: 4,
+  },
+
+  // Booking Cards
+  bookingCard: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 18,
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  bookingHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },
+  bookingClient: { fontSize: 16, fontWeight: '700', color: '#1e293b' },
+  bookingService: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  bookingDetails: { flexDirection: 'row', gap: 16, marginBottom: 6 },
+  bookingDetail: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  bookingDetailText: { fontSize: 13, color: '#64748b', fontWeight: '600' },
+  bookingDesc: { fontSize: 13, color: '#94a3b8', marginTop: 6, lineHeight: 18 },
+  statusBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
+  statusText: { fontSize: 12, fontWeight: '700' },
+
+  // Action Buttons
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  actionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  acceptBtn: { backgroundColor: '#22c55e' },
+  rejectBtn: { backgroundColor: '#ef4444' },
+  actionBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+
+  // Calendar
+  calendarRow: { paddingVertical: 10, gap: 8 },
+  calendarDay: {
+    width: 64,
+    height: 90,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 1,
+    borderWidth: 1.5,
+    borderColor: '#f1f5f9',
+  },
+  calendarDaySelected: {
+    backgroundColor: '#3b82f6',
+    borderColor: '#3b82f6',
+    elevation: 4,
+  },
+  calendarDayToday: {
+    borderColor: '#3b82f6',
+    borderWidth: 2,
+  },
+  calendarDayName: { fontSize: 11, color: '#94a3b8', fontWeight: '600' },
+  calendarDayNumber: { fontSize: 20, fontWeight: '800', color: '#1e293b', marginVertical: 2 },
+  calendarMonth: { fontSize: 10, color: '#94a3b8', fontWeight: '600' },
+  calendarDayTextActive: { color: '#fff' },
+  todayDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#3b82f6',
+    marginTop: 3,
+  },
+
+  selectedDateHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 18,
+    marginBottom: 12,
+  },
+  selectedDateTitle: { fontSize: 15, fontWeight: '700', color: '#1e293b' },
+  selectedDateCount: { fontSize: 13, color: '#64748b', fontWeight: '600' },
+
+  bookingCardCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 14,
+    borderRadius: 14,
+    marginBottom: 8,
+    elevation: 1,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+
+  // Empty States
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 35,
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    marginBottom: 10,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#64748b', marginTop: 12 },
+  emptySubtext: { fontSize: 13, color: '#94a3b8', marginTop: 4, textAlign: 'center', paddingHorizontal: 30 },
+  emptyStateSmall: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    marginBottom: 10,
+  },
+  emptySmallText: { fontSize: 13, color: '#94a3b8', marginTop: 8 },
+
+  // Services Summary
+  serviceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 16,
+    marginBottom: 10,
+    elevation: 1,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  serviceDot: { width: 10, height: 10, borderRadius: 5, marginRight: 14 },
+  serviceName: { fontSize: 15, fontWeight: '700', color: '#1e293b' },
+  serviceCategory: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  serviceBookingCount: { fontSize: 13, fontWeight: '700', color: '#3b82f6' },
+  serviceEarned: { fontSize: 12, color: '#22c55e', fontWeight: '600', marginTop: 2 },
+});
+
+export default ManageServiceScreen;

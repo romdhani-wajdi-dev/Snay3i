@@ -25,7 +25,8 @@ import {
   Trash2,
   Check,
   Phone,
-  Mail
+  Mail,
+  Briefcase
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 
@@ -415,6 +416,21 @@ const ProfileScreen = ({ navigation }) => {
             </View>
             <ChevronRight size={20} color="#3b82f6" />
           </TouchableOpacity>
+
+          {myServices.length > 0 && (
+            <TouchableOpacity
+              style={[styles.menuItem, { backgroundColor: '#f0fdf4', borderColor: '#22c55e', borderWidth: 1 }]}
+              onPress={() => navigation.navigate('ManageService')}
+            >
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#22c55e' }]}>
+                  <Briefcase size={22} color="#fff" />
+                </View>
+                <Text style={[styles.menuText, { color: '#166534' }]}>Manage Services</Text>
+              </View>
+              <ChevronRight size={20} color="#22c55e" />
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* PARAMÈTRES DE COMPTE CLASSIC */}
