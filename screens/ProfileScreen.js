@@ -22,8 +22,10 @@ import {
   X,
   MapPin,
   ChevronDown,
-  Trash2
+  Trash2,
+  Check
 } from 'lucide-react-native';
+import NotificationModal from '../src/components/NotificationModal';
 
 const CATEGORIES = [
   { label: '🔧 Plumbing', value: 'Plumbing' },
@@ -46,6 +48,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 const ProfileScreen = ({ navigation }) => {
   const [modalVisible, setModalVisible] = useState(false);
+  const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [serviceName, setServiceName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -266,38 +269,7 @@ const ProfileScreen = ({ navigation }) => {
       Alert.alert("Notifications", "You have no new notifications.");
       return;
     }
-
-    const latest = notifications[0];
-
-    if (latest.type === 'booking_request') {
-      Alert.alert(
-        "New Booking Request",
-        latest.message,
-        [
-          { text: "Accept", onPress: () => handleBookingAction(latest, 'accepted') },
-          { text: "Reject", style: "destructive", onPress: () => handleBookingAction(latest, 'rejected') },
-          { text: "Cancel", style: "cancel" }
-        ]
-      );
-    } else {
-      Alert.alert(
-        "Notification",
-        latest.message,
-        [
-          {
-            text: "Mark as Read",
-            onPress: async () => {
-              try {
-                await updateDoc(doc(db, 'notifications', latest.id), { read: true });
-              } catch (err) {
-                console.error("Error marking read:", err);
-              }
-            }
-          },
-          { text: "Close", style: "cancel" }
-        ]
-      );
-    }
+    setNotifModalVisible(true);
   };
 
   return (
@@ -531,9 +503,27 @@ const ProfileScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+
+      <NotificationModal 
+        visible={notifModalVisible} 
+        onClose={() => setNotifModalVisible(false)} 
+        notifications={notifications} 
+        onAction={async (notif, action) => {
+          if (action === 'read') {
+            try {
+              await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+            } catch (err) {
+              console.error("Error marking read:", err);
+            }
+          } else {
+            handleBookingAction(notif, action);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 };
+
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },

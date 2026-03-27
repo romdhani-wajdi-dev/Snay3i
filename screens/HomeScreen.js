@@ -3,7 +3,8 @@ import { View, Text, ScrollView, TextInput, TouchableOpacity, Image, StyleSheet,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, X, Home, User } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, doc, updateDoc, addDoc } from 'firebase/firestore';
+import NotificationModal from '../src/components/NotificationModal';
 
 const CATEGORIES = [
   { label: 'All', value: 'All', emoji: '✨' },
@@ -36,6 +37,8 @@ const HomeScreen = ({ navigation }) => {
   const [pros, setPros] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [notifModalVisible, setNotifModalVisible] = useState(false);
 
   // Background Animation values
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -105,6 +108,55 @@ const HomeScreen = ({ navigation }) => {
     return unsubscribe;
   }, []);
 
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    const notifQuery = query(
+      collection(db, 'notifications'),
+      where('targetUserId', '==', auth.currentUser.uid),
+      where('read', '==', false)
+    );
+    const unsubscribeNotifs = onSnapshot(notifQuery, (snapshot) => {
+      const notifs = [];
+      snapshot.forEach((doc) => {
+        notifs.push({ id: doc.id, ...doc.data() });
+      });
+      setNotifications(notifs);
+    });
+
+    return unsubscribeNotifs;
+  }, [auth.currentUser]);
+
+  const handleBookingAction = async (notif, newStatus) => {
+    try {
+      setLoading(true);
+      if (notif.bookingId) {
+        await updateDoc(doc(db, 'bookings', notif.bookingId), { status: newStatus });
+      }
+
+      if (notif.bookingData?.userId) {
+        await addDoc(collection(db, 'notifications'), {
+          targetUserId: notif.bookingData.userId,
+          type: 'booking_response',
+          message: `${auth.currentUser?.displayName || 'Le prestataire'} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`,
+          read: false,
+          createdAt: new Date().toISOString()
+        });
+      }
+
+      await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+
+      Alert.alert(
+        newStatus === 'accepted' ? "Accepted" : "Rejected",
+        `Booking status updated to ${newStatus}. Client notified.`
+      );
+    } catch (error) {
+      console.error("Action error:", error);
+      Alert.alert("Error", "Could not complete action: " + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const onRefresh = () => {
     // We don't strictly need a heavy manual fetch since onSnapshot does it automatically,
     // but we can simulate a manual refresh spin for UI feedback
@@ -134,7 +186,10 @@ const HomeScreen = ({ navigation }) => {
         <View style={styles.header}>
           <TouchableOpacity style={styles.iconButton}><MapPin size={22} color="#2563eb" /></TouchableOpacity>
           <Text style={styles.headerTitle}>LocalServices</Text>
-          <TouchableOpacity style={styles.iconButton}><Bell size={22} color="#2563eb" /><View style={styles.notifBadge} /></TouchableOpacity>
+          <TouchableOpacity style={styles.iconButton} onPress={() => setNotifModalVisible(true)}>
+            <Bell size={22} color="#2563eb" />
+            {notifications.length > 0 && <View style={styles.notifBadge} />}
+          </TouchableOpacity>
         </View>
 
         <ScrollView
@@ -218,6 +273,22 @@ const HomeScreen = ({ navigation }) => {
           <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}><User size={24} color="#94a3b8" /><Text style={styles.tabLabel}>Profile</Text></TouchableOpacity>
         </View>
       </View>
+      <NotificationModal 
+        visible={notifModalVisible} 
+        onClose={() => setNotifModalVisible(false)} 
+        notifications={notifications} 
+        onAction={async (notif, action) => {
+          if (action === 'read') {
+            try {
+              await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+            } catch (err) {
+              console.error("Error marking read:", err);
+            }
+          } else {
+            handleBookingAction(notif, action);
+          }
+        }}
+      />
     </View>
   );
 };
