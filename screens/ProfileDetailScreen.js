@@ -7,6 +7,7 @@ import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs }
 
 const ProfileDetailScreen = ({ route, navigation }) => {
   const { pro } = route.params;
+  const isOwner = auth.currentUser?.uid === pro.userId;
 
   // Reviews State
   const [reviews, setReviews] = useState([]);
@@ -186,9 +187,11 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         <View style={[styles.section, { marginTop: 40 }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
             <Text style={styles.sectionTitle}>Reviews ({reviews.length})</Text>
-            <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.writeReviewBtn}>
-              <Text style={styles.writeReviewText}>Write a Review</Text>
-            </TouchableOpacity>
+            {!isOwner && (
+              <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.writeReviewBtn}>
+                <Text style={styles.writeReviewText}>Write a Review</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {loadingReviews ? (
@@ -219,15 +222,17 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         <View style={{ height: 120 }} />
       </ScrollView>
 
-      <View style={styles.footer}>
-        <View>
-          <Text style={styles.priceLabel}>Price</Text>
-          <Text style={styles.price}>{pro.price ? `${pro.price}€/h` : "Quote"}</Text>
+      {!isOwner && (
+        <View style={styles.footer}>
+          <View>
+            <Text style={styles.priceLabel}>Price</Text>
+            <Text style={styles.price}>{pro.price ? `${pro.price}€/h` : "Quote"}</Text>
+          </View>
+          <TouchableOpacity style={styles.bookBtn} onPress={() => navigation.navigate('Booking', { pro })}>
+            <Text style={styles.bookText}>Book Now</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity style={styles.bookBtn} onPress={() => navigation.navigate('Booking', { pro })}>
-          <Text style={styles.bookText}>Book Now</Text>
-        </TouchableOpacity>
-      </View>
+      )}
 
       {/* Write Review Modal */}
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>

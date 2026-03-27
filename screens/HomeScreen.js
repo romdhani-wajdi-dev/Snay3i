@@ -142,12 +142,7 @@ const HomeScreen = ({ navigation }) => {
           contentContainerStyle={styles.scrollContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          {/* Debug Info Banner */}
-          <View style={{ backgroundColor: '#fee2e2', padding: 10, borderRadius: 10, marginBottom: 15, borderWidth: 1, borderColor: '#ef4444' }}>
-            <Text style={{ fontSize: 10, color: '#b91c1c', fontWeight: 'bold' }}>DEBUG MODE</Text>
-            <Text style={{ fontSize: 12, color: '#b91c1c' }}>UID: {auth.currentUser?.uid || 'Unknown'}</Text>
-            <Text style={{ fontSize: 12, color: '#b91c1c' }}>Docs in DB: {pros.length} | Visible: {filteredPros.length}</Text>
-          </View>
+
           <View style={styles.searchBar}>
             <Search size={20} color="#94a3b8" />
             <TextInput placeholder="Search for a service..." style={styles.searchInput} value={searchQuery} onChangeText={setSearchQuery} />
