@@ -26,6 +26,8 @@ import {
   BarChart3,
   Star,
   AlertCircle,
+  Home,
+  User,
 } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import {
@@ -568,6 +570,23 @@ const ManageServiceScreen = ({ navigation }) => {
         </View>
 
       </Animated.ScrollView>
+
+      <View style={styles.bottomTabContainer}>
+        <View style={styles.bottomTabContent}>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}>
+            <Home size={24} color="#94a3b8" />
+            <Text style={styles.tabLabel}>Home</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('ManageService')}>
+            <Briefcase size={24} color="#2563eb" />
+            <Text style={[styles.tabLabel, { color: '#2563eb' }]}>Manage</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}>
+            <User size={24} color="#94a3b8" />
+            <Text style={styles.tabLabel}>Profile</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     </SafeAreaView>
   );
 };
@@ -806,6 +825,10 @@ const styles = StyleSheet.create({
   serviceCategory: { fontSize: 12, color: '#64748b', marginTop: 2 },
   serviceBookingCount: { fontSize: 13, fontWeight: '700', color: '#3b82f6' },
   serviceEarned: { fontSize: 12, color: '#22c55e', fontWeight: '600', marginTop: 2 },
+  bottomTabContainer: { position: 'absolute', bottom: 0, width: '100%', paddingBottom: 25, paddingHorizontal: 20 },
+  bottomTabContent: { flexDirection: 'row', backgroundColor: '#ffffff', height: 75, borderRadius: 30, alignItems: 'center', justifyContent: 'space-around', elevation: 20, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  tabItem: { alignItems: 'center', justifyContent: 'center', width: '33%' },
+  tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 4, color: '#94a3b8' },
 });
 
 export default ManageServiceScreen;

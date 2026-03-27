@@ -26,7 +26,8 @@ import {
   Check,
   Phone,
   Mail,
-  Briefcase
+  Briefcase,
+  Home
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 
@@ -395,9 +396,9 @@ const ProfileScreen = ({ navigation }) => {
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <TouchableOpacity
                   onPress={() => handleDeleteService(service.id, service.job || service.name)}
-                  style={{ padding: 10, marginRight: 5 }}
+                  style={styles.deleteBtn}
                 >
-                  <Trash2 size={18} color="#ef4444" />
+                  <Trash2 size={16} color="#ef4444" />
                 </TouchableOpacity>
                 <ChevronRight size={20} color="#94a3b8" />
               </View>
@@ -417,20 +418,6 @@ const ProfileScreen = ({ navigation }) => {
             <ChevronRight size={20} color="#3b82f6" />
           </TouchableOpacity>
 
-          {myServices.length > 0 && (
-            <TouchableOpacity
-              style={[styles.menuItem, { backgroundColor: '#f0fdf4', borderColor: '#22c55e', borderWidth: 1 }]}
-              onPress={() => navigation.navigate('ManageService')}
-            >
-              <View style={styles.menuLeft}>
-                <View style={[styles.iconBox, { backgroundColor: '#22c55e' }]}>
-                  <Briefcase size={22} color="#fff" />
-                </View>
-                <Text style={[styles.menuText, { color: '#166534' }]}>Manage Services</Text>
-              </View>
-              <ChevronRight size={20} color="#22c55e" />
-            </TouchableOpacity>
-          )}
         </View>
 
         {/* PARAMÈTRES DE COMPTE CLASSIC */}
@@ -719,6 +706,22 @@ const ProfileScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+      <View style={styles.bottomTabContainer}>
+        <View style={styles.bottomTabContent}>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}>
+            <Home size={24} color="#94a3b8" />
+            <Text style={styles.tabLabel}>Home</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('ManageService')}>
+            <Briefcase size={24} color="#94a3b8" />
+            <Text style={styles.tabLabel}>Manage</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}>
+            <UserIcon size={24} color="#2563eb" />
+            <Text style={[styles.tabLabel, { color: '#2563eb' }]}>Profile</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     </SafeAreaView>
   );
 };
@@ -734,7 +737,7 @@ const styles = StyleSheet.create({
   userEmail: { fontSize: 14, color: '#94a3b8', marginTop: 4 },
   menuSection: { paddingHorizontal: 25, marginTop: 25 },
   menuTitle: { fontSize: 12, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: 15, letterSpacing: 1 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', padding: 16, borderRadius: 20, marginBottom: 12, elevation: 1 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', padding: 16, paddingRight: 12, borderRadius: 20, marginBottom: 12, elevation: 1 },
   menuLeft: { flexDirection: 'row', alignItems: 'center' },
   iconBox: { width: 45, height: 45, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   menuText: { marginLeft: 15, fontSize: 16, fontWeight: '600', color: '#334155' },
@@ -773,7 +776,21 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     fontWeight: 'bold'
-  }
+  },
+  bottomTabContainer: { position: 'absolute', bottom: 0, width: '100%', paddingBottom: 25, paddingHorizontal: 20 },
+  bottomTabContent: { flexDirection: 'row', backgroundColor: '#ffffff', height: 75, borderRadius: 30, alignItems: 'center', justifyContent: 'space-around', elevation: 20, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  tabItem: { alignItems: 'center', justifyContent: 'center', width: '33%' },
+  tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 4, color: '#94a3b8' },
+  deleteBtn: {
+    backgroundColor: '#fef2f2',
+    padding: 10,
+    borderRadius: 12,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: '#fee2e2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
 
 export default ProfileScreen;

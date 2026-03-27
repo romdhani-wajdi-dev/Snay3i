@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, X, Home, User } from 'lucide-react-native';
+import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, X, Home, User, Briefcase } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import { collection, onSnapshot, query, where, doc, updateDoc, addDoc } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
@@ -269,8 +269,18 @@ const HomeScreen = ({ navigation }) => {
 
       <View style={styles.bottomTabContainer}>
         <View style={styles.bottomTabContent}>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}><Home size={24} color="#2563eb" /><Text style={[styles.tabLabel, { color: '#2563eb' }]}>Home</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}><User size={24} color="#94a3b8" /><Text style={styles.tabLabel}>Profile</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}>
+            <Home size={24} color="#2563eb" />
+            <Text style={[styles.tabLabel, { color: '#2563eb' }]}>Home</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('ManageService')}>
+            <Briefcase size={24} color="#94a3b8" />
+            <Text style={styles.tabLabel}>Manage</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}>
+            <User size={24} color="#94a3b8" />
+            <Text style={styles.tabLabel}>Profile</Text>
+          </TouchableOpacity>
         </View>
       </View>
       <NotificationModal 
@@ -351,9 +361,9 @@ const styles = StyleSheet.create({
   ratingText: { marginLeft: 4, fontWeight: 'bold', color: '#D97706', fontSize: 12 },
   priceText: { color: '#2563eb', fontWeight: '900', marginTop: 5, fontSize: 15 },
   bottomTabContainer: { position: 'absolute', bottom: 0, width: '100%', paddingBottom: 25, paddingHorizontal: 20 },
-  bottomTabContent: { flexDirection: 'row', backgroundColor: '#ffffff', height: 75, borderRadius: 30, alignItems: 'center', justifyContent: 'space-around', elevation: 20 },
-  tabItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
-  tabLabel: { fontSize: 12, fontWeight: '600', marginTop: 4, color: '#94a3b8' },
+  bottomTabContent: { flexDirection: 'row', backgroundColor: '#ffffff', height: 75, borderRadius: 30, alignItems: 'center', justifyContent: 'space-around', elevation: 20, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  tabItem: { alignItems: 'center', justifyContent: 'center', width: '33%' },
+  tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 4, color: '#94a3b8' },
   emptyContainer: { alignItems: 'center', justifyContent: 'center', marginTop: 40, padding: 30, backgroundColor: '#fff', borderRadius: 25, elevation: 1 },
   emptyText: { color: '#64748b', fontSize: 16, textAlign: 'center', marginBottom: 20 },
   resetFilterBtn: { backgroundColor: '#eff6ff', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 15, borderWidth: 1, borderColor: '#3b82f6' },
