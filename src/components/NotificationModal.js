@@ -26,41 +26,48 @@ const NotificationModal = ({ visible, onClose, notifications, onAction }) => {
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
-            {notifications.map((notif) => (
-              <View key={notif.id} style={styles.notifCard}>
-                <View style={styles.notifIconContainer}>
-                  <Bell size={20} color={notif.type === 'booking_request' ? '#3b82f6' : '#ec4899'} />
-                </View>
-                <View style={styles.notifBody}>
-                  <Text style={styles.notifMessage}>{notif.message}</Text>
-                  <Text style={styles.notifTime}>{notif.createdAt ? new Date(notif.createdAt).toLocaleString() : ''}</Text>
-                  
-                  {notif.type === 'booking_request' ? (
-                    <View style={styles.notifActions}>
-                      <TouchableOpacity 
-                        style={[styles.actionBtn, { backgroundColor: '#3b82f6' }]} 
-                        onPress={() => onAction(notif, 'accepted')}
-                      >
-                        <Text style={styles.actionBtnText}>Accept</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity 
-                        style={[styles.actionBtn, { backgroundColor: '#ef4444' }]} 
-                        onPress={() => onAction(notif, 'rejected')}
-                      >
-                        <Text style={styles.actionBtnText}>Reject</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : (
-                    <TouchableOpacity 
-                      style={[styles.actionBtn, { backgroundColor: '#f1f5f9', marginTop: 10 }]} 
-                      onPress={() => onAction(notif, 'read')}
-                    >
-                      <Text style={[styles.actionBtnText, { color: '#64748b' }]}>Mark as Read</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
+            {notifications.length === 0 ? (
+              <View style={{ alignItems: 'center', marginTop: 40 }}>
+                <Bell size={40} color="#e2e8f0" />
+                <Text style={{ marginTop: 15, color: '#94a3b8', fontSize: 16 }}>No new notifications.</Text>
               </View>
-            ))}
+            ) : (
+              notifications.map((notif) => (
+                <View key={notif.id} style={styles.notifCard}>
+                  <View style={styles.notifIconContainer}>
+                    <Bell size={20} color={notif.type === 'booking_request' ? '#3b82f6' : '#ec4899'} />
+                  </View>
+                  <View style={styles.notifBody}>
+                    <Text style={styles.notifMessage}>{notif.message}</Text>
+                    <Text style={styles.notifTime}>{notif.createdAt ? new Date(notif.createdAt).toLocaleString() : ''}</Text>
+                    
+                    {notif.type === 'booking_request' ? (
+                      <View style={styles.notifActions}>
+                        <TouchableOpacity 
+                          style={[styles.actionBtn, { backgroundColor: '#3b82f6' }]} 
+                          onPress={() => onAction(notif, 'accepted')}
+                        >
+                          <Text style={styles.actionBtnText}>Accept</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity 
+                          style={[styles.actionBtn, { backgroundColor: '#ef4444' }]} 
+                          onPress={() => onAction(notif, 'rejected')}
+                        >
+                          <Text style={styles.actionBtnText}>Reject</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity 
+                        style={[styles.actionBtn, { backgroundColor: '#f1f5f9', marginTop: 10 }]} 
+                        onPress={() => onAction(notif, 'read')}
+                      >
+                        <Text style={[styles.actionBtnText, { color: '#64748b' }]}>Mark as Read</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              ))
+            )}
           </ScrollView>
         </View>
       </View>
@@ -75,12 +82,14 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#1e293b' },
   activeNotifCount: {
     backgroundColor: '#ef4444',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginLeft: 10
   },
-  activeNotifCountText: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
+  activeNotifCountText: { color: '#fff', fontSize: 13, fontWeight: 'bold' },
   notifCard: {
     flexDirection: 'row',
     backgroundColor: '#fff',

@@ -23,7 +23,9 @@ import {
   MapPin,
   ChevronDown,
   Trash2,
-  Check
+  Check,
+  Phone,
+  Mail
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 
@@ -41,8 +43,8 @@ const CATEGORIES = [
 ];
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db, storage } from '../src/config/firebase';
-import { signOut } from 'firebase/auth';
-import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { signOut, updateProfile } from 'firebase/auth';
+import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 // react-native-image-picker removed — using built-in Alert for image URL input
 
@@ -62,6 +64,18 @@ const ProfileScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
   const [myServices, setMyServices] = useState([]);
   const [notifications, setNotifications] = useState([]);
+
+  // Personal Info State
+  const [personalInfoModalVisible, setPersonalInfoModalVisible] = useState(false);
+  const [userData, setUserData] = useState({
+    fullName: '',
+    phoneNumber: '',
+    bio: '',
+    location: '',
+    email: ''
+  });
+  const [initialUserData, setInitialUserData] = useState(null);
+  const [savingInfo, setSavingInfo] = useState(false);
 
   const currentUser = auth.currentUser;
 
@@ -90,9 +104,38 @@ const ProfileScreen = ({ navigation }) => {
       setNotifications(notifs);
     });
 
+    // User Profile Listener
+    const userDocRef = doc(db, 'users', currentUser.uid);
+    const unsubscribeUser = onSnapshot(userDocRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        const info = {
+          fullName: data.fullName || '',
+          phoneNumber: data.phoneNumber || '',
+          bio: data.bio || '',
+          location: data.location || '',
+          email: data.email || currentUser.email || ''
+        };
+        setUserData(info);
+        if (!initialUserData) setInitialUserData(info);
+      } else {
+        // Fallback to auth data if no doc exists yet
+        const info = {
+          fullName: currentUser.displayName || '',
+          phoneNumber: '',
+          bio: '',
+          location: '',
+          email: currentUser.email || ''
+        };
+        setUserData(info);
+        if (!initialUserData) setInitialUserData(info);
+      }
+    });
+
     return () => {
       unsubscribe();
       unsubscribeNotifs();
+      unsubscribeUser();
     };
   }, [currentUser]);
   const userName = currentUser?.displayName || 'Guest User';
@@ -265,11 +308,51 @@ const ProfileScreen = ({ navigation }) => {
   };
 
   const handleShowNotifications = () => {
-    if (notifications.length === 0) {
-      Alert.alert("Notifications", "You have no new notifications.");
+    setNotifModalVisible(true);
+  };
+
+  const handleSavePersonalInfo = async () => {
+    // If nothing changed, just close
+    const isDirty = initialUserData && JSON.stringify(userData) !== JSON.stringify(initialUserData);
+    if (!isDirty) {
+      setPersonalInfoModalVisible(false);
       return;
     }
-    setNotifModalVisible(true);
+
+    if (!userData.fullName.trim()) {
+      Alert.alert("Error", "Full Name is required.");
+      return;
+    }
+
+    setSavingInfo(true);
+    try {
+      const userRef = doc(db, 'users', currentUser.uid);
+      await setDoc(userRef, {
+        fullName: userData.fullName,
+        phoneNumber: userData.phoneNumber,
+        bio: userData.bio,
+        location: userData.location,
+        email: userData.email,
+        uid: currentUser.uid,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+
+      // Update initial state after successful save
+      setInitialUserData(userData);
+
+      // Also update Firebase Auth profile name
+      if (userData.fullName !== currentUser.displayName) {
+        await updateProfile(currentUser, { displayName: userData.fullName });
+      }
+
+      Alert.alert("Success", "Your personal information has been updated!");
+      setPersonalInfoModalVisible(false);
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      Alert.alert("Error", "Failed to update profile: " + error.message);
+    } finally {
+      setSavingInfo(false);
+    }
   };
 
   return (
@@ -338,7 +421,13 @@ const ProfileScreen = ({ navigation }) => {
         <View style={styles.menuSection}>
           <Text style={styles.menuTitle}>Account Settings</Text>
 
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            onPress={() => {
+              setInitialUserData(userData);
+              setPersonalInfoModalVisible(true);
+            }}
+          >
             <View style={styles.menuLeft}>
               <View style={[styles.iconBox, { backgroundColor: '#f1f5f9' }]}>
                 <UserIcon size={22} color="#64748b" />
@@ -520,6 +609,100 @@ const ProfileScreen = ({ navigation }) => {
           }
         }}
       />
+
+      {/* MODAL : INFORMATIONS PERSONNELLES */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={personalInfoModalVisible}
+        onRequestClose={() => setPersonalInfoModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Personal Information</Text>
+              <TouchableOpacity onPress={() => setPersonalInfoModalVisible(false)}>
+                <X size={24} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.label}>Full Name</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Ex: John Doe"
+                value={userData.fullName}
+                onChangeText={(txt) => setUserData({ ...userData, fullName: txt })}
+              />
+
+              <Text style={styles.label}>Email Address</Text>
+              <View style={styles.inputWithIconContainer}>
+                <Mail size={20} color="#94a3b8" style={styles.inputIcon} />
+                <TextInput
+                  style={[styles.input, { flex: 1, paddingLeft: 45, color: '#94a3b8' }]}
+                  placeholder="Ex: john@example.com"
+                  editable={false}
+                  value={userData.email}
+                />
+              </View>
+
+              <Text style={styles.label}>Phone Number</Text>
+              <View style={styles.inputWithIconContainer}>
+                <Phone size={20} color="#94a3b8" style={styles.inputIcon} />
+                <TextInput
+                  style={[styles.input, { flex: 1, paddingLeft: 45 }]}
+                  placeholder="Ex: +33 6 12 34 56 78"
+                  keyboardType="phone-pad"
+                  value={userData.phoneNumber}
+                  onChangeText={(txt) => setUserData({ ...userData, phoneNumber: txt })}
+                />
+              </View>
+
+              <Text style={styles.label}>Location</Text>
+              <View style={styles.inputWithIconContainer}>
+                <MapPin size={20} color="#94a3b8" style={styles.inputIcon} />
+                <TextInput
+                  style={[styles.input, { flex: 1, paddingLeft: 45 }]}
+                  placeholder="Ex: Paris, France"
+                  value={userData.location}
+                  onChangeText={(txt) => setUserData({ ...userData, location: txt })}
+                />
+              </View>
+
+              <Text style={styles.label}>Bio / Description</Text>
+              <TextInput
+                style={[styles.input, { height: 100 }]}
+                placeholder="Tell us about yourself..."
+                multiline
+                textAlignVertical="top"
+                value={userData.bio}
+                onChangeText={(txt) => setUserData({ ...userData, bio: txt })}
+              />
+
+              <TouchableOpacity 
+                style={[
+                  styles.publishBtn, 
+                  { 
+                    backgroundColor: (initialUserData && JSON.stringify(userData) !== JSON.stringify(initialUserData)) ? '#10b981' : '#64748b' 
+                  }
+                ]} 
+                onPress={handleSavePersonalInfo} 
+                disabled={savingInfo}
+              >
+                {savingInfo ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.publishBtnText}>
+                    {(initialUserData && JSON.stringify(userData) !== JSON.stringify(initialUserData)) ? 'Save Changes' : 'Close'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+              
+              <View style={{ height: 20 }} />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
