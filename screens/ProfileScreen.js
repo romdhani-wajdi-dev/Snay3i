@@ -227,6 +227,40 @@ const ProfileScreen = ({ navigation }) => {
     );
   };
 
+  const handleBookingAction = async (notif, newStatus) => {
+    try {
+      setLoading(true);
+      // 1. Update booking status
+      if (notif.bookingId) {
+        await updateDoc(doc(db, 'bookings', notif.bookingId), { status: newStatus });
+      }
+
+      // 2. Notify client
+      if (notif.bookingData?.userId) {
+        await addDoc(collection(db, 'notifications'), {
+          targetUserId: notif.bookingData.userId,
+          type: 'booking_response',
+          message: `${userName} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`,
+          read: false,
+          createdAt: new Date().toISOString()
+        });
+      }
+
+      // 3. Mark current notification as read
+      await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+
+      Alert.alert(
+        newStatus === 'accepted' ? "Accepted" : "Rejected",
+        `Booking status updated to ${newStatus}. Client notified.`
+      );
+    } catch (error) {
+      console.error("Action error:", error);
+      Alert.alert("Error", "Could not complete action: " + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleShowNotifications = () => {
     if (notifications.length === 0) {
       Alert.alert("Notifications", "You have no new notifications.");
@@ -234,24 +268,36 @@ const ProfileScreen = ({ navigation }) => {
     }
 
     const latest = notifications[0];
-    Alert.alert(
-      "New Booking!",
-      latest.message,
-      [
-        {
-          text: "Mark as Read",
-          onPress: async () => {
-            try {
-              // Mark as read in Firestore
-              await updateDoc(doc(db, 'notifications', latest.id), { read: true });
-            } catch (err) {
-              console.error("Error marking read:", err);
+
+    if (latest.type === 'booking_request') {
+      Alert.alert(
+        "New Booking Request",
+        latest.message,
+        [
+          { text: "Accept", onPress: () => handleBookingAction(latest, 'accepted') },
+          { text: "Reject", style: "destructive", onPress: () => handleBookingAction(latest, 'rejected') },
+          { text: "Cancel", style: "cancel" }
+        ]
+      );
+    } else {
+      Alert.alert(
+        "Notification",
+        latest.message,
+        [
+          {
+            text: "Mark as Read",
+            onPress: async () => {
+              try {
+                await updateDoc(doc(db, 'notifications', latest.id), { read: true });
+              } catch (err) {
+                console.error("Error marking read:", err);
+              }
             }
-          }
-        },
-        { text: "Close", style: "cancel" }
-      ]
-    );
+          },
+          { text: "Close", style: "cancel" }
+        ]
+      );
+    }
   };
 
   return (

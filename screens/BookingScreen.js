@@ -33,10 +33,12 @@ const BookingScreen = ({ route, navigation }) => {
     setLoading(true);
     try {
       const user = auth.currentUser;
-      
-      await addDoc(collection(db, 'bookings'), {
+
+      const bookingData = {
         userId: user ? user.uid : "anonymous",
+        userName: user?.displayName || "Guest user",
         proId: pro.id,
+        proUserId: pro.userId || null, // Capture the professional's account UID
         proName: pro.name || "Unknown Pro",
         date: selectedDate,
         slot: selectedSlot,
@@ -44,8 +46,23 @@ const BookingScreen = ({ route, navigation }) => {
         price: pro.price,
         status: "pending",
         createdAt: new Date().toISOString()
-      });
-      
+      };
+
+      const bookingDoc = await addDoc(collection(db, 'bookings'), bookingData);
+
+      // Create a notification for the professional
+      if (pro.userId) {
+        await addDoc(collection(db, 'notifications'), {
+          targetUserId: pro.userId,
+          bookingId: bookingDoc.id,
+          type: 'booking_request',
+          message: `Nouvelle réservation de ${user?.displayName || 'un client'} pour ${pro.job || 'votre service'} le ${selectedDate}.`,
+          read: false,
+          bookingData: bookingData,
+          createdAt: new Date().toISOString()
+        });
+      }
+
       Alert.alert("Confirmed", "Booking successful!", [
         { text: "OK", onPress: () => navigation.navigate('Home') }
       ]);
@@ -88,10 +105,10 @@ const BookingScreen = ({ route, navigation }) => {
 
         <Text style={styles.sectionTitle}>3. MISSION DETAILS</Text>
         <View style={styles.inputCard}>
-          <TextInput 
-            placeholder="Describe your problem here..." 
-            multiline 
-            style={styles.textInput} 
+          <TextInput
+            placeholder="Describe your problem here..."
+            multiline
+            style={styles.textInput}
             value={description}
             onChangeText={setDescription}
           />
@@ -100,7 +117,7 @@ const BookingScreen = ({ route, navigation }) => {
           <Camera size={22} color="#1e293b" />
           <Text style={styles.photoButtonText}>+ Add a photo of the damage</Text>
         </TouchableOpacity>
-        
+
         <TouchableOpacity style={styles.totalButton} onPress={handleBooking} disabled={loading}>
           {loading ? (
             <ActivityIndicator color="#fff" />

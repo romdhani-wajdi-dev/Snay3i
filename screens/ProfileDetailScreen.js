@@ -21,29 +21,29 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
   useEffect(() => {
     // Real-time listener for reviews associated with this professional
-    const proIdentifier = pro.id || pro.name; 
+    const proIdentifier = pro.id || pro.name || 'unknown';
 
     const q = query(collection(db, 'reviews'), where('professionalId', '==', proIdentifier));
-    
+
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const fetchedReviews = [];
       let totalRating = 0;
-      
+
       snapshot.forEach((d) => {
         const data = d.data();
         fetchedReviews.push({ id: d.id, ...data });
         totalRating += (data.rating || 0);
       });
-      
+
       // Sort reviews newest first visually
       fetchedReviews.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      
+
       setReviews(fetchedReviews);
-      
+
       if (fetchedReviews.length > 0) {
         const calculatedAverage = (totalRating / fetchedReviews.length).toFixed(1);
         setAverageRating(calculatedAverage);
-        
+
         // Auto-sync fix: if the professional's stored rating doesn't match reality, fix it silently!
         if (pro.id && String(pro.rating) !== String(calculatedAverage)) {
           updateDoc(doc(db, 'professionals', pro.id), { rating: calculatedAverage }).catch(err => console.log('Auto-sync rating error:', err));
@@ -71,7 +71,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
     setSubmitting(true);
     try {
-      const proIdentifier = pro.id || pro.name;
+      const proIdentifier = pro.id || pro.name || 'unknown';
       const currentUser = auth.currentUser;
       const authorName = currentUser?.displayName || 'Guest User';
 
@@ -112,16 +112,16 @@ const ProfileDetailScreen = ({ route, navigation }) => {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         {[1, 2, 3, 4, 5].map((star) => (
-          <TouchableOpacity 
-            key={star} 
-            disabled={!interactive} 
+          <TouchableOpacity
+            key={star}
+            disabled={!interactive}
             onPress={() => interactive && setRatingInput(star)}
             style={{ padding: interactive ? 5 : 0 }}
           >
-            <Star 
-              size={size} 
-              color={star <= count ? '#D97706' : '#cbd5e1'} 
-              fill={star <= count ? '#D97706' : 'transparent'} 
+            <Star
+              size={size}
+              color={star <= count ? '#D97706' : '#cbd5e1'}
+              fill={star <= count ? '#D97706' : 'transparent'}
             />
           </TouchableOpacity>
         ))}
@@ -246,7 +246,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
             </View>
 
             <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#1e293b', marginTop: 20, marginBottom: 8 }}>Your Comment</Text>
-            <TextInput 
+            <TextInput
               style={styles.textInput}
               placeholder="What was your experience like?"
               multiline
@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
   section: { marginTop: 30 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: '#1e293b', marginBottom: 15 },
   aboutText: { fontSize: 15, color: '#475569', lineHeight: 24 },
-  
+
   // Dynamic Reviews specific styles
   writeReviewBtn: { backgroundColor: '#eff6ff', paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#bfdbfe' },
   writeReviewText: { color: '#2563eb', fontWeight: 'bold', fontSize: 13 },
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   reviewComment: { fontSize: 14, color: '#475569', lineHeight: 22, marginTop: 5 },
   reviewDate: { fontSize: 11, color: '#94a3b8', marginTop: 10, alignSelf: 'flex-end' },
   emptyReviews: { alignItems: 'center', padding: 20, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#f1f5f9' },
-  
+
   // Modal styles
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 25, elevation: 20 },
