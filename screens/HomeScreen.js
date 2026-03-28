@@ -263,7 +263,7 @@ const HomeScreen = ({ navigation }) => {
               </TouchableOpacity>
             </View>
           )}
-          <View style={{ height: 100 }} />
+          <View style={{ height: 110 }} />
         </ScrollView>
       </SafeAreaView>
 

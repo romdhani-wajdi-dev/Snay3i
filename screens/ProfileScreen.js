@@ -121,7 +121,7 @@ const ProfileScreen = ({ navigation }) => {
         setUserData(info);
         if (!initialUserData) setInitialUserData(info);
       } else {
-        // Fallback to auth data if no doc exists yet
+        console.log("Profile: User doc missing, initializing fallback...");
         const info = {
           fullName: currentUser.displayName || '',
           phoneNumber: '',
@@ -131,6 +131,19 @@ const ProfileScreen = ({ navigation }) => {
         };
         setUserData(info);
         if (!initialUserData) setInitialUserData(info);
+
+        // OPTIONAL: Automatically create the user document if it's missing
+        setDoc(userDocRef, {
+          fullName: currentUser.displayName || '',
+          email: currentUser.email || '',
+          uid: currentUser.uid,
+          createdAt: new Date().toISOString()
+        }, { merge: true }).catch(e => console.error("Error auto-creating user doc:", e));
+      }
+    }, (err) => {
+      console.error("Profile: User doc listener error:", err);
+      if (err.code === 'permission-denied') {
+        Alert.alert("Permission Error", "Could not read your profile. Please check Firestore Rules.");
       }
     });
 
@@ -470,6 +483,9 @@ const ProfileScreen = ({ navigation }) => {
             </View>
           </TouchableOpacity>
         </View>
+
+        <View style={{ height: 110 }} />
+
       </ScrollView>
 
       {/* MODAL : FORMULAIRE D'AJOUT DE SERVICE */}

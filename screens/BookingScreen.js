@@ -30,16 +30,22 @@ const BookingScreen = ({ route, navigation }) => {
       Alert.alert("Missing Details", "Please describe your problem.");
       return;
     }
+    const user = auth.currentUser;
+    if (!user) {
+      Alert.alert("Authentication Required", "You must be logged in to book a service.");
+      setLoading(true); // Stop progress
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
-      const user = auth.currentUser;
-
       const bookingData = {
-        userId: user ? user.uid : "anonymous",
-        userName: user?.displayName || "Guest user",
+        userId: user.uid,
+        userName: user.displayName || "Client User",
         proId: pro.id,
-        proUserId: pro.userId || null, // Capture the professional's account UID
-        proName: pro.name || "Unknown Pro",
+        proUserId: pro.userId || pro.proUserId || null, // Robustly capture the professional's account UID
+        proName: pro.name || pro.job || "Professional Service",
         date: selectedDate,
         slot: selectedSlot,
         description: description,
@@ -48,15 +54,16 @@ const BookingScreen = ({ route, navigation }) => {
         createdAt: new Date().toISOString()
       };
 
+      console.log('Attempting to create booking:', bookingData);
       const bookingDoc = await addDoc(collection(db, 'bookings'), bookingData);
 
       // Create a notification for the professional
-      if (pro.userId) {
+      if (bookingData.proUserId) {
         await addDoc(collection(db, 'notifications'), {
-          targetUserId: pro.userId,
+          targetUserId: bookingData.proUserId,
           bookingId: bookingDoc.id,
           type: 'booking_request',
-          message: `Nouvelle réservation de ${user?.displayName || 'un client'} pour ${pro.job || 'votre service'} le ${selectedDate}.`,
+          message: `Nouvelle réservation de ${user.displayName || 'un client'} pour ${pro.job || 'votre service'} le ${selectedDate}.`,
           read: false,
           bookingData: bookingData,
           createdAt: new Date().toISOString()
@@ -67,7 +74,12 @@ const BookingScreen = ({ route, navigation }) => {
         { text: "OK", onPress: () => navigation.navigate('Home') }
       ]);
     } catch (error) {
-      Alert.alert("Booking Error", error.message);
+      console.error("Booking Error Detail:", error);
+      let errorMsg = error.message;
+      if (error.code === 'permission-denied') {
+        errorMsg = "Database Permission Denied. Please ensure you have updated your Firebase Rules as instructed.";
+      }
+      Alert.alert("Booking Error", errorMsg);
     } finally {
       setLoading(false);
     }

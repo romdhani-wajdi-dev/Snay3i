@@ -43,6 +43,7 @@ import {
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const ManageServiceScreen = ({ navigation }) => {
+  const [user, setUser] = useState(auth.currentUser);
   const [bookings, setBookings] = useState([]);
   const [myServices, setMyServices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -51,10 +52,35 @@ const ManageServiceScreen = ({ navigation }) => {
   const [earningsPeriod, setEarningsPeriod] = useState('daily'); // daily | weekly | monthly
   const [fadeAnim] = useState(new Animated.Value(0));
 
-  const currentUser = auth.currentUser;
-  const userName = currentUser?.displayName || 'Provider';
+  const userName = user?.displayName || 'Provider';
 
-  // Generate calendar dates (7 days back + today + 7 days forward)
+  // Auth listener
+  useEffect(() => {
+    console.log("ManageService: Auth listener initialized.");
+    const unsubAuth = auth.onAuthStateChanged((u) => {
+      console.log("ManageService: Auth state changed:", u ? "User Logged In (" + u.uid + ")" : "No User");
+      setUser(u);
+      if (!u) {
+        setLoading(false);
+      }
+    });
+    return unsubAuth;
+  }, []);
+
+  // Safety Timeout to prevent infinite loading
+  useEffect(() => {
+    if (loading) {
+      const timer = setTimeout(() => {
+        if (loading) {
+           console.warn("ManageService: Data fetch timed out after 10s. Forcing loading to false.");
+           setLoading(false);
+        }
+      }, 10000);
+      return () => clearTimeout(timer);
+    }
+  }, [loading]);
+
+  // Generate calendar dates (7 days back + today + 14 days forward)
   const calendarDates = useMemo(() => {
     const dates = [];
     const now = new Date();
@@ -78,30 +104,54 @@ const ManageServiceScreen = ({ navigation }) => {
 
   // Fetch bookings + services from Firestore
   useEffect(() => {
-    if (!currentUser) return;
+    if (!user) {
+      console.log("ManageService: Skipping data fetch because user is null.");
+      return;
+    }
+
+    const timeoutId = setTimeout(() => {
+      setLoading(false);
+      console.warn("ManageService: Data fetch timed out.");
+    }, 10000);
 
     const bookingsQuery = query(
       collection(db, 'bookings'),
-      where('proUserId', '==', currentUser.uid)
+      where('proUserId', '==', user.uid)
     );
 
     const servicesQuery = query(
       collection(db, 'professionals'),
-      where('userId', '==', currentUser.uid)
+      where('userId', '==', user.uid)
     );
 
-    const unsubBookings = onSnapshot(bookingsQuery, (snapshot) => {
+    const unsubscribeBookings = onSnapshot(bookingsQuery, (snapshot) => {
+      console.log(`ManageService: Received ${snapshot.size} bookings.`);
       const items = [];
       snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
       setBookings(items);
       setLoading(false);
       setRefreshing(false);
+    }, (error) => {
+      console.error("ManageService: Bookings snapshot error:", error);
+      if (error.code === 'permission-denied') {
+        Alert.alert("Permission Error", "Could not load bookings. Check your Firestore Rules.");
+      }
+      setLoading(false);
+      setRefreshing(false);
     });
 
-    const unsubServices = onSnapshot(servicesQuery, (snapshot) => {
+    const unsubscribeServices = onSnapshot(servicesQuery, (snapshot) => {
+      console.log(`ManageService: Received ${snapshot.size} services.`);
       const items = [];
       snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
       setMyServices(items);
+      setLoading(false);
+    }, (error) => {
+      console.error("ManageService: Services snapshot error:", error);
+      if (error.code === 'permission-denied') {
+        Alert.alert("Permission Error", "Could not load your services. Check your Firestore Rules.");
+      }
+      setLoading(false);
     });
 
     // Fade in animation
@@ -112,12 +162,14 @@ const ManageServiceScreen = ({ navigation }) => {
     }).start();
 
     return () => {
-      unsubBookings();
-      unsubServices();
+      clearTimeout(timeoutId);
+      unsubscribeBookings();
+      unsubscribeServices();
     };
-  }, [currentUser]);
+  }, [user]);
 
   // Derived data
+
   const todayBookings = useMemo(
     () => bookings.filter((b) => b.date === todayStr),
     [bookings, todayStr]
@@ -245,31 +297,27 @@ const ManageServiceScreen = ({ navigation }) => {
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
+  return (
+    <SafeAreaView style={styles.container}>
+      {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#3b82f6" />
           <Text style={styles.loadingText}>Loading your dashboard...</Text>
         </View>
-      </SafeAreaView>
-    );
-  }
+      ) : (
+        <>
+          {/* Header */}
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+              <ChevronLeft size={28} color="#1e293b" />
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>Dashboard</Text>
+              <Text style={styles.headerGreeting}>Welcome back, {userName.split(' ')[0]}! 👋</Text>
+            </View>
+          </View>
 
-  return (
-    <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <ChevronLeft size={28} color="#1e293b" />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Dashboard</Text>
-          <Text style={styles.headerGreeting}>Welcome back, {userName.split(' ')[0]}! 👋</Text>
-        </View>
-      </View>
-
-      <Animated.ScrollView
+          <Animated.ScrollView
         style={{ opacity: fadeAnim }}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -569,6 +617,8 @@ const ManageServiceScreen = ({ navigation }) => {
           )}
         </View>
 
+        <View style={{ height: 110 }} />
+
       </Animated.ScrollView>
 
       <View style={styles.bottomTabContainer}>
@@ -587,6 +637,8 @@ const ManageServiceScreen = ({ navigation }) => {
           </TouchableOpacity>
         </View>
       </View>
+        </>
+      )}
     </SafeAreaView>
   );
 };
