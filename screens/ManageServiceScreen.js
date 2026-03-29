@@ -35,10 +35,11 @@ import {
   query,
   where,
   onSnapshot,
-  doc,
   updateDoc,
   addDoc,
 } from 'firebase/firestore';
+import NotificationModal from '../src/components/NotificationModal';
+import { Bell } from 'lucide-react-native';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -51,6 +52,8 @@ const ManageServiceScreen = ({ navigation }) => {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [earningsPeriod, setEarningsPeriod] = useState('daily'); // daily | weekly | monthly
   const [fadeAnim] = useState(new Animated.Value(0));
+  const [notifications, setNotifications] = useState([]);
+  const [notifModalVisible, setNotifModalVisible] = useState(false);
 
   const userName = user?.displayName || 'Provider';
 
@@ -161,10 +164,25 @@ const ManageServiceScreen = ({ navigation }) => {
       useNativeDriver: true,
     }).start();
 
+    // Unread notification listener
+    const notifQuery = query(
+      collection(db, 'notifications'),
+      where('targetUserId', '==', user.uid),
+      where('read', '==', false)
+    );
+    const unsubscribeNotifs = onSnapshot(notifQuery, (snapshot) => {
+      const notifs = [];
+      snapshot.forEach((doc) => {
+        notifs.push({ id: doc.id, ...doc.data() });
+      });
+      setNotifications(notifs);
+    });
+
     return () => {
       clearTimeout(timeoutId);
       unsubscribeBookings();
       unsubscribeServices();
+      unsubscribeNotifs();
     };
   }, [user]);
 
@@ -268,7 +286,7 @@ const ManageServiceScreen = ({ navigation }) => {
         await addDoc(collection(db, 'notifications'), {
           targetUserId: booking.userId,
           type: 'booking_response',
-          message: `${userName} has ${newStatus === 'accepted' ? 'accepted' : 'rejected'} your booking for ${booking.date}.`,
+          message: `${userName} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`,
           read: false,
           createdAt: new Date().toISOString(),
         });
@@ -280,6 +298,31 @@ const ManageServiceScreen = ({ navigation }) => {
       );
     } catch (error) {
       Alert.alert('Error', error.message);
+    }
+  };
+
+  const handleNotificationAction = async (notif, action) => {
+    setNotifModalVisible(false);
+    if (action === 'read') {
+      try {
+        await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+      } catch (err) {
+        console.error("Error marking read:", err);
+      }
+    } else {
+      // It's a booking action from notification
+      const bookingData = { 
+        id: notif.bookingId, 
+        userId: notif.bookingData?.userId, 
+        date: notif.bookingData?.date || 'unknown' 
+      };
+      handleAction(bookingData, action);
+      // Mark notification as read
+      try {
+        await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+      } catch (err) {
+        console.error("Error marking read:", err);
+      }
     }
   };
 
@@ -315,6 +358,10 @@ const ManageServiceScreen = ({ navigation }) => {
               <Text style={styles.headerTitle}>Dashboard</Text>
               <Text style={styles.headerGreeting}>Welcome back, {userName.split(' ')[0]}! 👋</Text>
             </View>
+            <TouchableOpacity style={styles.headerNotifBtn} onPress={() => setNotifModalVisible(true)}>
+              <Bell size={24} color="#2563eb" />
+              {notifications.length > 0 && <View style={styles.headerNotifBadge} />}
+            </TouchableOpacity>
           </View>
 
           <Animated.ScrollView
@@ -637,6 +684,13 @@ const ManageServiceScreen = ({ navigation }) => {
           </TouchableOpacity>
         </View>
       </View>
+
+      <NotificationModal 
+        visible={notifModalVisible} 
+        onClose={() => setNotifModalVisible(false)} 
+        notifications={notifications} 
+        onAction={handleNotificationAction}
+      />
         </>
       )}
     </SafeAreaView>
@@ -658,6 +712,23 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
     elevation: 2,
+  },
+  headerNotifBtn: {
+    padding: 8,
+    borderRadius: 12,
+    backgroundColor: '#eff6ff',
+    position: 'relative',
+  },
+  headerNotifBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#ef4444',
+    borderWidth: 2,
+    borderColor: '#fff',
   },
   backBtn: { padding: 4, marginRight: 8 },
   headerTitle: { fontSize: 22, fontWeight: '900', color: '#1e293b' },
