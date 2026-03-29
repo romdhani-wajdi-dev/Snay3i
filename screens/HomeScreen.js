@@ -185,7 +185,16 @@ const HomeScreen = ({ navigation }) => {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.iconButton}><MapPin size={22} color="#2563eb" /></TouchableOpacity>
-          <Text style={styles.headerTitle}>LocalServices</Text>
+          <View style={{ alignItems: 'center' }}>
+            <Text style={styles.headerTitle}>LocalServices</Text>
+            {/* Connectivity Diagnostic Label */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: auth.currentUser ? '#22c55e' : '#94a3b8', marginRight: 5 }} />
+              <Text style={{ fontSize: 10, color: '#94a3b8', fontWeight: 'bold' }}>
+                {auth.currentUser ? 'ONLINE' : 'OFFLINE'} ({db?.app?.options?.projectId === 'monprojet-12cac' ? '12CAC' : 'UNKNOWN'})
+              </Text>
+            </View>
+          </View>
           <TouchableOpacity style={styles.iconButton} onPress={() => setNotifModalVisible(true)}>
             <Bell size={22} color="#2563eb" />
             {notifications.length > 0 && <View style={styles.notifBadge} />}
@@ -288,6 +297,9 @@ const HomeScreen = ({ navigation }) => {
         onClose={() => setNotifModalVisible(false)} 
         notifications={notifications} 
         onAction={async (notif, action) => {
+          // CLOSE MODAL IMMEDIATELY FOR BETTER UX
+          setNotifModalVisible(false);
+
           if (action === 'read') {
             try {
               await updateDoc(doc(db, 'notifications', notif.id), { read: true });

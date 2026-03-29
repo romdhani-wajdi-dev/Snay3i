@@ -4,7 +4,7 @@ import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Your web app's Firebase configuration
+// Your web app's Firebase configuration (STAYING ON monprojet-12cac)
 const firebaseConfig = {
   apiKey: "AIzaSyD7VRsjeGx3VCtc0fpwFeToAuI6q-cvh2I",
   authDomain: "monprojet-12cac.firebaseapp.com",
