@@ -28,6 +28,7 @@ import {
   AlertCircle,
   Home,
   User,
+  MapPin, // Added
 } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import {
@@ -523,6 +524,16 @@ const ManageServiceScreen = ({ navigation }) => {
                     <Text style={styles.bookingDesc} numberOfLines={2}>{booking.description}</Text>
                   ) : null}
 
+                  {booking.lat ? (
+                    <TouchableOpacity 
+                      style={styles.mapBtn} 
+                      onPress={() => navigation.navigate('Map', { booking })}
+                    >
+                      <MapPin size={18} color="#3b82f6" />
+                      <Text style={styles.mapBtnText}>View on Map</Text>
+                    </TouchableOpacity>
+                  ) : null}
+
                   {booking.status === 'pending' && (
                     <View style={styles.actionRow}>
                       <TouchableOpacity
@@ -840,6 +851,23 @@ const styles = StyleSheet.create({
   bookingDesc: { fontSize: 13, color: '#94a3b8', marginTop: 6, lineHeight: 18 },
   statusBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
   statusText: { fontSize: 12, fontWeight: '700' },
+  mapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: '#eff6ff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+    gap: 8,
+  },
+  mapBtnText: {
+    color: '#3b82f6',
+    fontSize: 14,
+    fontWeight: '700',
+  },
 
   // Action Buttons
   actionRow: { flexDirection: 'row', gap: 10, marginTop: 14 },

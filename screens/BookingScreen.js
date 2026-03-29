@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator, PermissionsAndroid, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, CheckCircle2, Circle, ChevronLeft } from 'lucide-react-native';
 import { addDoc, collection } from 'firebase/firestore';
 import { db, auth } from '../src/config/firebase';
+import Geolocation from 'react-native-geolocation-service';
 
 const BookingScreen = ({ route, navigation }) => {
   const pro = route.params?.pro || { price: 35, id: 'unknown_pro' };
@@ -30,6 +31,21 @@ const BookingScreen = ({ route, navigation }) => {
       Alert.alert("Missing Details", "Please describe your problem.");
       return;
     }
+
+    const requestLocationPermission = async () => {
+      if (Platform.OS === 'ios') {
+        const auth = await Geolocation.requestAuthorization('whenInUse');
+        return auth === 'granted';
+      }
+      if (Platform.OS === 'android') {
+        const granted = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+        );
+        return granted === PermissionsAndroid.RESULTS.GRANTED;
+      }
+      return true;
+    };
+
     const user = auth.currentUser;
     if (!user) {
       Alert.alert("Authentication Required", "You must be logged in to book a service.");
@@ -40,17 +56,32 @@ const BookingScreen = ({ route, navigation }) => {
 
     setLoading(true);
     try {
+      let location = { lat: 0, lng: 0 };
+      const hasPermission = await requestLocationPermission();
+      if (hasPermission) {
+        try {
+          const position = await new Promise((resolve, reject) => {
+            Geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+          });
+          location = { lat: position.coords.latitude, lng: position.coords.longitude };
+        } catch (e) {
+          console.warn("Location error:", e);
+        }
+      }
+
       const bookingData = {
         userId: user.uid,
         userName: user.displayName || "Client User",
         proId: pro.id,
-        proUserId: pro.userId || pro.proUserId || null, // Robustly capture the professional's account UID
+        proUserId: pro.userId || pro.proUserId || null,
         proName: pro.name || pro.job || "Professional Service",
         date: selectedDate,
         slot: selectedSlot,
         description: description,
         price: pro.price,
         status: "pending",
+        lat: location.lat,
+        lng: location.lng,
         createdAt: new Date().toISOString()
       };
 

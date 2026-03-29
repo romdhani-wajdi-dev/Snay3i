@@ -184,7 +184,12 @@ const HomeScreen = ({ navigation }) => {
       <Animated.View style={[styles.circleDecorator2, { transform: [{ scale: pulseAnim }] }]} />
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.iconButton}><MapPin size={22} color="#2563eb" /></TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.iconButton} 
+            onPress={() => navigation.navigate('Map', { allPros: pros })}
+          >
+            <MapPin size={22} color="#2563eb" />
+          </TouchableOpacity>
           <View style={{ alignItems: 'center' }}>
             <Text style={styles.headerTitle}>LocalServices</Text>
             {/* Connectivity Diagnostic Label */}

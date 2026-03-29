@@ -10,6 +10,7 @@ import ProfileDetailScreen from './screens/ProfileDetailScreen';
 import BookingScreen from './screens/BookingScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import ManageServiceScreen from './screens/ManageServiceScreen';
+import MapScreen from './screens/MapScreen';
 
 const Stack = createStackNavigator();
 
@@ -24,6 +25,7 @@ export default function App() {
           <Stack.Screen name="Booking" component={BookingScreen} />
           <Stack.Screen name="UserProfile" component={ProfileScreen} />
           <Stack.Screen name="ManageService" component={ManageServiceScreen} />
+          <Stack.Screen name="Map" component={MapScreen} />
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

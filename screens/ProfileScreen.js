@@ -9,7 +9,8 @@ import {
   Modal,
   TextInput,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
+  Platform
 } from 'react-native';
 import {
   Settings,
@@ -211,6 +212,22 @@ const ProfileScreen = ({ navigation }) => {
         console.log('Image upload finished.');
       }
 
+      // Get current location for professional
+      let proLocation = { lat: 0, lng: 0 };
+      try {
+        const position = await new Promise((resolve, reject) => {
+          if (Platform.OS === 'web') {
+            navigator.geolocation.getCurrentPosition(resolve, reject);
+          } else {
+             // Basic fallback for native if location permission isn't already handled
+             resolve({ coords: { latitude: 0, longitude: 0 } });
+          }
+        });
+        proLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
+      } catch (e) {
+        console.warn("Location capture failed:", e);
+      }
+
       const serviceData = {
         name: serviceName,
         job: jobTitle,
@@ -221,6 +238,8 @@ const ProfileScreen = ({ navigation }) => {
         description: description,
         image: finalImageUrl,
         userId: currentUser?.uid || "anonymous",
+        lat: proLocation.lat,
+        lng: proLocation.lng,
         createdAt: new Date().toISOString()
       };
 
