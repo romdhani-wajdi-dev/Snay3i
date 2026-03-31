@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform, Linking } from 'react-native';
+import WebView from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft, Navigation } from 'lucide-react-native';
+import Geolocation from 'react-native-geolocation-service';
 
 // Leaflet HTML Template
 const getLeafletHTML = (currentLocation, booking, allPros) => {
@@ -107,22 +108,58 @@ const MapScreen = ({ route, navigation }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Note: We use the platform geolocation API instead of the library for simpler setup
-    if (Platform.OS === 'web') {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCurrentLocation({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude
-          });
-          setLoading(false);
-        },
-        () => setLoading(false)
-      );
-    } else {
-      // For native, we can try to get it, but let's assume we show the map first
-      setLoading(false); 
-    }
+    // Use GPS on Android/iOS. (Your old code didn't request location on native.)
+    const getLocation = async () => {
+      try {
+        console.log('MapScreen mounted: requesting location');
+        if (Platform.OS === 'web') {
+          // Not used in Android emulator, but keeps the screen portable.
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              setCurrentLocation({
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+              });
+              console.log('MapScreen: got web location', pos.coords.latitude, pos.coords.longitude);
+              setLoading(false);
+            },
+            (err) => {
+              console.log('MapScreen: web location error', err);
+              setLoading(false);
+            },
+          );
+          return;
+        }
+
+        // Android: this triggers runtime permission flow (when supported by the device/emulator).
+        Geolocation.requestAuthorization('whenInUse');
+
+        Geolocation.getCurrentPosition(
+          (pos) => {
+            setCurrentLocation({
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            });
+            console.log('MapScreen: got native location', pos.coords.latitude, pos.coords.longitude);
+            setLoading(false);
+          },
+          (err) => {
+            console.log('MapScreen: native location error', err);
+            setLoading(false);
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 10000,
+          },
+        );
+      } catch (e) {
+        console.log('MapScreen: location exception', e);
+        setLoading(false);
+      }
+    };
+
+    getLocation();
   }, []);
 
   return (
@@ -159,8 +196,9 @@ const MapScreen = ({ route, navigation }) => {
             onPress={() => {
               const url = Platform.select({
                 ios: `maps:0,0?q=${booking.lat},${booking.lng}`,
-                android: `geo:0,0?q=${booking.lat},${booking.lng}(${booking.userName})`
+                android: `geo:0,0?q=${booking.lat},${booking.lng}(${booking.userName})`,
               });
+              if (url) Linking.openURL(url);
             }}
           >
             <Navigation size={20} color="#fff" />

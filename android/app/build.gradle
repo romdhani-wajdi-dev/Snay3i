@@ -82,8 +82,24 @@ android {
         applicationId "com.monprojet"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.5"
+        versionCode 10
+        versionName "1.10"
+
+        // #region agent log
+        try {
+            def _payload = [
+                    sessionId    : "5122df",
+                    runId        : "pre-fix",
+                    hypothesisId : "H1",
+                    location     : "sna3i/android/app/build.gradle:defaultConfig",
+                    message      : "Android version metadata",
+                    data         : [applicationId: applicationId, versionCode: versionCode, versionName: versionName],
+                    timestamp    : System.currentTimeMillis()
+            ]
+            rootProject.file("debug-5122df.log") << (groovy.json.JsonOutput.toJson(_payload) + "\n")
+        } catch (Exception ignored) {
+        }
+        // #endregion
     }
     signingConfigs {
         debug {
