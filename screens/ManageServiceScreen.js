@@ -38,6 +38,8 @@ import {
   onSnapshot,
   updateDoc,
   addDoc,
+  doc,
+  setDoc,
 } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
 import { Bell } from 'lucide-react-native';
@@ -55,6 +57,7 @@ const ManageServiceScreen = ({ navigation }) => {
   const [fadeAnim] = useState(new Animated.Value(0));
   const [notifications, setNotifications] = useState([]);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
+  const [unavailableDates, setUnavailableDates] = useState([]);
 
   const userName = user?.displayName || 'Provider';
 
@@ -179,11 +182,21 @@ const ManageServiceScreen = ({ navigation }) => {
       setNotifications(notifs);
     });
 
+    // Current user listener for unavailable dates
+    const userDocRef = doc(db, 'users', user.uid);
+    const unsubscribeUser = onSnapshot(userDocRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setUnavailableDates(data.unavailableDates || []);
+      }
+    });
+
     return () => {
       clearTimeout(timeoutId);
       unsubscribeBookings();
       unsubscribeServices();
       unsubscribeNotifs();
+      unsubscribeUser();
     };
   }, [user]);
 
@@ -338,6 +351,23 @@ const ManageServiceScreen = ({ navigation }) => {
       case 'accepted': return { bg: '#dcfce7', text: '#16a34a', label: 'Accepted' };
       case 'rejected': return { bg: '#fef2f2', text: '#dc2626', label: 'Rejected' };
       default: return { bg: '#fef3c7', text: '#d97706', label: 'Pending' };
+    }
+  };
+
+  const toggleDayOff = async () => {
+    try {
+      const isOff = unavailableDates.includes(selectedDate);
+      let newDates = [...unavailableDates];
+      if (isOff) {
+        newDates = newDates.filter(d => d !== selectedDate);
+      } else {
+        newDates.push(selectedDate);
+      }
+      await setDoc(doc(db, 'users', user.uid), { unavailableDates: newDates }, { merge: true });
+      Alert.alert("Success", isOff ? `Marked ${selectedDate} as Available.` : `Marked ${selectedDate} as Day Off.`);
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Error", "Could not update availability.");
     }
   };
 
@@ -595,18 +625,44 @@ const ManageServiceScreen = ({ navigation }) => {
                     selectedDate === item.id && { backgroundColor: '#fff' }
                   ]} />
                 )}
+                {unavailableDates.includes(item.id) && (
+                  <View style={{marginTop: 4, backgroundColor: selectedDate === item.id ? '#fff' : '#ef4444', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6}}>
+                    <Text style={{fontSize: 9, color: selectedDate === item.id ? '#ef4444' : '#fff', fontWeight: 'bold'}}>OFF</Text>
+                  </View>
+                )}
               </TouchableOpacity>
             ))}
           </ScrollView>
 
           {/* Selected Date Bookings */}
           <View style={styles.selectedDateHeader}>
-            <Text style={styles.selectedDateTitle}>
-              {selectedDate === todayStr ? "Today's" : selectedDate} Bookings
-            </Text>
-            <Text style={styles.selectedDateCount}>
-              {selectedDateBookings.length} booking{selectedDateBookings.length !== 1 ? 's' : ''}
-            </Text>
+            <View>
+              <Text style={styles.selectedDateTitle}>
+                {selectedDate === todayStr ? "Today's" : selectedDate} Bookings
+              </Text>
+              <Text style={styles.selectedDateCount}>
+                {selectedDateBookings.length} booking{selectedDateBookings.length !== 1 ? 's' : ''}
+              </Text>
+            </View>
+            <TouchableOpacity 
+              style={{
+                backgroundColor: unavailableDates.includes(selectedDate) ? '#ef4444' : '#f1f5f9',
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: unavailableDates.includes(selectedDate) ? '#dc2626' : '#cbd5e1'
+              }}
+              onPress={toggleDayOff}
+            >
+              <Text style={{
+                color: unavailableDates.includes(selectedDate) ? '#fff' : '#475569',
+                fontSize: 13,
+                fontWeight: '600'
+              }}>
+                {unavailableDates.includes(selectedDate) ? 'Remove Day Off' : 'Set as Day Off'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {selectedDateBookings.length === 0 ? (

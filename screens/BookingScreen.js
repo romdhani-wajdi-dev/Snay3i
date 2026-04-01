@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator, PermissionsAndroid, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, CheckCircle2, Circle, ChevronLeft } from 'lucide-react-native';
-import { addDoc, collection } from 'firebase/firestore';
+import { addDoc, collection, doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../src/config/firebase';
 import Geolocation from 'react-native-geolocation-service';
 
@@ -25,6 +25,29 @@ const BookingScreen = ({ route, navigation }) => {
   const [selectedSlot, setSelectedSlot] = useState('Afternoon');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
+  const [unavailableDates, setUnavailableDates] = useState([]);
+
+  useEffect(() => {
+    const targetUserId = pro.userId || pro.proUserId;
+    if (!targetUserId) return;
+    
+    const userDocRef = doc(db, 'users', targetUserId);
+    const unsubscribe = onSnapshot(userDocRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setUnavailableDates(data.unavailableDates || []);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [pro]);
+
+  useEffect(() => {
+    const firstAvailable = dates.find(d => !unavailableDates.includes(d.id))?.id;
+    if (firstAvailable && unavailableDates.includes(selectedDate)) {
+      setSelectedDate(firstAvailable);
+    }
+  }, [unavailableDates, dates]);
 
   const handleBooking = async () => {
     if (!description.trim()) {
@@ -128,12 +151,29 @@ const BookingScreen = ({ route, navigation }) => {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.sectionTitle}>1. CHOOSE A DATE</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateList}>
-          {dates.map((item) => (
-            <TouchableOpacity key={item.id} onPress={() => setSelectedDate(item.id)} style={[styles.dateCard, selectedDate === item.id && styles.dateCardSelected]}>
-              <Text style={[styles.dateDay, selectedDate === item.id && styles.textWhite]}>{item.dayName}</Text>
-              <Text style={[styles.dateNumber, selectedDate === item.id && styles.textWhite]}>{item.dayNumber}</Text>
-            </TouchableOpacity>
-          ))}
+          {dates.map((item) => {
+            const isUnavailable = unavailableDates.includes(item.id);
+            return (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => !isUnavailable && setSelectedDate(item.id)}
+                disabled={isUnavailable}
+                style={[
+                  styles.dateCard,
+                  selectedDate === item.id && styles.dateCardSelected,
+                  isUnavailable && { backgroundColor: '#fee2e2', borderColor: '#ef4444', borderWidth: 1 }
+                ]}
+              >
+                <Text style={[styles.dateDay, selectedDate === item.id && styles.textWhite, isUnavailable && { color: '#ef4444' }]}>
+                  {item.dayName}
+                </Text>
+                <Text style={[styles.dateNumber, selectedDate === item.id && styles.textWhite, isUnavailable && { color: '#ef4444' }]}>
+                  {item.dayNumber}
+                </Text>
+                {isUnavailable && <Text style={{ fontSize: 10, color: '#ef4444', fontWeight: 'bold', marginTop: 2 }}>OFF</Text>}
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
 
         <Text style={styles.sectionTitle}>2. TIME SLOT</Text>
