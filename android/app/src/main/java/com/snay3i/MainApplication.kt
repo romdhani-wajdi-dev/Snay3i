@@ -1,4 +1,4 @@
-package com.monprojet
+package com.snay3i
 
 import android.app.Application
 import com.facebook.react.PackageList

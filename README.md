@@ -1,97 +1,56 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# Projet Sna3i
 
-# Getting Started
+## 1. Introduction
+Le projet **Snay3i** (Artisans) est une application mobile conçue pour mettre en relation directe des prestataires de services (artisans, techniciens, etc.) et des clients potentiels. L'objectif est de simplifier la recherche et la réservation de services à domicile ou en atelier.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+## 2. Objectifs du Projet
+*   Offrir une plateforme intuitive pour la recherche de services.
+*   Permettre aux prestataires de gérer leur profil et leurs réservations.
+*   Faciliter la prise de rendez-vous via une interface de géolocalisation.
 
-## Step 1: Start Metro
+## 3. Acteurs du Système
+*   **Utilisateur (Client)** : Personne recherchant un service. Il peut parcourir les catégories, voir les prestataires sur une carte, consulter les profils et effectuer des réservations.
+*   **Prestataire (Professionnel)** : Personne offrant ses services. Il gère son profil (nom, métier, description, tarifs), ses disponibilités et ses demandes de réservation.
+*   **Administrateur** : Gère les utilisateurs, les services et veille au bon fonctionnement de la plateforme.
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## 4. Cas d'Utilisation (Use Cases)
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+### UC-01 : Authentification et Profil
+*   **Description** : Permet à l'utilisateur de se créer un compte ou de se connecter via Firebase.
+*   **Acteurs** : Client, Prestataire.
+*   **Fonctionnalités** : Inscription, Connexion, Modification du profil.
 
-```sh
-# Using npm
-npm start
+### UC-02 : Recherche de Services
+*   **Description** : Le client recherche un service par nom ou par catégorie.
+*   **Acteurs** : Client.
+*   **Fonctionnalités** : Filtrage par catégories (Plomberie, Électricité, Nettoyage, etc.), Recherche textuelle.
 
-# OR using Yarn
-yarn start
-```
+### UC-03 : Localisation sur Carte (Map)
+*   **Description** : Visualisation des prestataires disponibles autour de la position actuelle.
+*   **Acteurs** : Client.
+*   **Fonctionnalités** : Affichage des marqueurs sur la carte, Sélection d'un prestataire via la carte.
 
-## Step 2: Build and run your app
+### UC-04 : Réservation de Service (Booking)
+*   **Description** : Processus de demande de service auprès d'un prestataire.
+*   **Acteurs** : Client, Prestataire.
+*   **Fonctionnalités** : Choix de la date et de l'heure, Envoi d'une demande, Notification de confirmation/refus.
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+### UC-05 : Gestion des Services (Espace Prestataire)
+*   **Description** : Le prestataire définit ses compétences et ses tarifs.
+*   **Acteurs** : Prestataire.
+*   **Fonctionnalités** : Ajout/Modification du métier et du prix horaire.
 
-### Android
+### UC-06 : Gestion des Notifcations
+*   **Description** : Système d'alerte pour les mises à jour des réservations.
+*   **Acteurs** : Client, Prestataire.
+*   **Fonctionnalités** : Réception de notifications push ou In-App pour les nouvelles demandes et les changements de statut.
 
-```sh
-# Using npm
-npm run android
+## 5. Spécifications Techniques
+*   **Frontend** : React Native (JavaScript/TypeScript).
+*   **Backend** : Firebase (Authentication, Firestore Database, Storage).
+*   **Cartographie** : React Native Maps.
+*   **Icônes** : Lucide React Native.
 
-# OR using Yarn
-yarn android
-```
-
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
-```
-
-Then, and every time you update your native dependencies, run:
-
-```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
-```
-
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+## 6. Diagramme des Cas d'Utilisation (Conceptuel)
+*   Le **Client** <<étend>> la recherche vers la **Réservation**.
+*   Le **Prestataire** <<gère>> son **Profil** et les **Réservations** reçues.

@@ -191,7 +191,10 @@ const HomeScreen = ({ navigation }) => {
             <MapPin size={22} color="#2563eb" />
           </TouchableOpacity>
           <View style={{ alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>LocalServices</Text>
+            <Image 
+              source={require('../assets/logo.png')} 
+              style={{ height: 45, width: 80, resizeMode: 'contain' }} 
+            />
             {/* Connectivity Diagnostic Label */}
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: auth.currentUser ? '#22c55e' : '#94a3b8', marginRight: 5 }} />
