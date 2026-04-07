@@ -10,6 +10,8 @@ import {
   Animated,
   RefreshControl,
   Dimensions,
+  Modal,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -58,6 +60,9 @@ const ManageServiceScreen = ({ navigation }) => {
   const [notifications, setNotifications] = useState([]);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [unavailableDates, setUnavailableDates] = useState([]);
+  const [fullDates, setFullDates] = useState([]);
+  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
+  const [selectedBookingDetails, setSelectedBookingDetails] = useState(null);
 
   const userName = user?.displayName || 'Provider';
 
@@ -188,6 +193,7 @@ const ManageServiceScreen = ({ navigation }) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setUnavailableDates(data.unavailableDates || []);
+        setFullDates(data.fullDates || []);
       }
     });
 
@@ -291,24 +297,28 @@ const ManageServiceScreen = ({ navigation }) => {
     : currentEarnings.amount > 0 ? 100 : 0;
 
   // Booking actions
-  const handleAction = async (booking, newStatus) => {
+  const handleAction = async (booking, newStatus, isCancel = false) => {
     try {
       await updateDoc(doc(db, 'bookings', booking.id), { status: newStatus });
 
       // Notify client
       if (booking.userId) {
+        const message = isCancel
+           ? `Nous sommes désolés, mais le prestataire ${userName} a dû annuler votre réservation pour le ${booking.date} suite à un imprévu.`
+           : `${userName} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`;
+           
         await addDoc(collection(db, 'notifications'), {
           targetUserId: booking.userId,
           type: 'booking_response',
-          message: `${userName} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`,
+          message: message,
           read: false,
           createdAt: new Date().toISOString(),
         });
       }
 
       Alert.alert(
-        newStatus === 'accepted' ? '✅ Accepted' : '❌ Rejected',
-        `Booking ${newStatus}. Client has been notified.`
+        isCancel ? 'Cancelled' : (newStatus === 'accepted' ? '✅ Accepted' : '❌ Rejected'),
+        `Booking ${isCancel ? 'cancelled' : newStatus}. Client has been notified.`
       );
     } catch (error) {
       Alert.alert('Error', error.message);
@@ -354,17 +364,51 @@ const ManageServiceScreen = ({ navigation }) => {
     }
   };
 
-  const toggleDayOff = async () => {
+  const toggleDayOffState = async (markAsFull = false) => {
     try {
       const isOff = unavailableDates.includes(selectedDate);
       let newDates = [...unavailableDates];
+      let newFulls = [...fullDates];
+      
       if (isOff) {
         newDates = newDates.filter(d => d !== selectedDate);
+        if (newFulls.includes(selectedDate)) {
+             newFulls = newFulls.filter(d => d !== selectedDate);
+        }
+        await setDoc(doc(db, 'users', user.uid), { unavailableDates: newDates, fullDates: newFulls }, { merge: true });
+        Alert.alert("Success", `Marked ${selectedDate} as Available.`);
       } else {
-        newDates.push(selectedDate);
+        const label = markAsFull ? 'Full' : 'Day Off';
+        Alert.alert(
+          `Mark as ${label}?`,
+          `Do you want to cancel all existing bookings for ${selectedDate} and send an apology to those clients?`,
+          [
+            {
+               text: 'No, just mark unavailable',
+               onPress: async () => {
+                  newDates.push(selectedDate);
+                  if (markAsFull) newFulls.push(selectedDate);
+                  await setDoc(doc(db, 'users', user.uid), { unavailableDates: newDates, fullDates: newFulls }, { merge: true });
+               }
+            },
+            {
+               text: 'Yes, Cancel All',
+               style: 'destructive',
+               onPress: async () => {
+                  newDates.push(selectedDate);
+                  if (markAsFull) newFulls.push(selectedDate);
+                  await setDoc(doc(db, 'users', user.uid), { unavailableDates: newDates, fullDates: newFulls }, { merge: true });
+                  
+                  for (let b of selectedDateBookings) {
+                      if (b.status !== 'rejected' && b.status !== 'cancelled_by_pro') {
+                          await handleAction(b, 'cancelled_by_pro', true);
+                      }
+                  }
+               }
+            }
+          ]
+        );
       }
-      await setDoc(doc(db, 'users', user.uid), { unavailableDates: newDates }, { merge: true });
-      Alert.alert("Success", isOff ? `Marked ${selectedDate} as Available.` : `Marked ${selectedDate} as Day Off.`);
     } catch (e) {
       console.error(e);
       Alert.alert("Error", "Could not update availability.");
@@ -582,6 +626,27 @@ const ManageServiceScreen = ({ navigation }) => {
                       </TouchableOpacity>
                     </View>
                   )}
+                  {booking.status === 'accepted' && (
+                    <View style={[styles.actionRow, { marginTop: 10 }]}>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#fee2e2', borderColor: '#ef4444', borderWidth: 1 }]}
+                        onPress={() => Alert.alert('Cancel Booking', 'Are you sure you want to cancel this booking and notify the client?', [
+                           { text: 'No' },
+                           { text: 'Yes, Cancel', style: 'destructive', onPress: () => handleAction(booking, 'cancelled_by_pro', true) }
+                        ])}
+                      >
+                        <AlertCircle size={18} color="#ef4444" />
+                        <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>Cancel Accepted Booking</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  
+                  <TouchableOpacity style={styles.viewBtn} onPress={() => {
+                        setSelectedBookingDetails(booking);
+                        setDetailsModalVisible(true);
+                  }}>
+                      <Text style={styles.viewBtnText}>View Details / Picture</Text>
+                  </TouchableOpacity>
                 </View>
               );
             })
@@ -644,25 +709,35 @@ const ManageServiceScreen = ({ navigation }) => {
                 {selectedDateBookings.length} booking{selectedDateBookings.length !== 1 ? 's' : ''}
               </Text>
             </View>
-            <TouchableOpacity 
-              style={{
-                backgroundColor: unavailableDates.includes(selectedDate) ? '#ef4444' : '#f1f5f9',
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                borderRadius: 10,
-                borderWidth: 1,
-                borderColor: unavailableDates.includes(selectedDate) ? '#dc2626' : '#cbd5e1'
-              }}
-              onPress={toggleDayOff}
-            >
-              <Text style={{
-                color: unavailableDates.includes(selectedDate) ? '#fff' : '#475569',
-                fontSize: 13,
-                fontWeight: '600'
-              }}>
-                {unavailableDates.includes(selectedDate) ? 'Remove Day Off' : 'Set as Day Off'}
-              </Text>
-            </TouchableOpacity>
+            <View style={{flexDirection: 'row'}}>
+                <TouchableOpacity 
+                  style={{
+                    backgroundColor: unavailableDates.includes(selectedDate) ? '#ef4444' : '#f1f5f9',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: unavailableDates.includes(selectedDate) ? '#dc2626' : '#cbd5e1',
+                    marginRight: 5
+                  }}
+                  onPress={() => toggleDayOffState(false)}
+                >
+                  <Text style={{ color: unavailableDates.includes(selectedDate) ? '#fff' : '#475569', fontSize: 11, fontWeight: '600' }}>
+                    {unavailableDates.includes(selectedDate) ? 'Available' : 'Day Off'}
+                  </Text>
+                </TouchableOpacity>
+
+                {!unavailableDates.includes(selectedDate) && (
+                  <TouchableOpacity 
+                    style={{
+                      backgroundColor: '#fef3c7', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#f59e0b'
+                    }}
+                    onPress={() => toggleDayOffState(true)}
+                  >
+                    <Text style={{ color: '#d97706', fontSize: 11, fontWeight: '600' }}>Full</Text>
+                  </TouchableOpacity>
+                )}
+            </View>
           </View>
 
           {selectedDateBookings.length === 0 ? (
@@ -758,6 +833,37 @@ const ManageServiceScreen = ({ navigation }) => {
         notifications={notifications} 
         onAction={handleNotificationAction}
       />
+
+      <Modal visible={detailsModalVisible} animationType="slide">
+         <SafeAreaView style={{flex: 1, backgroundColor: '#f8fafc'}}>
+            <View style={styles.header}>
+               <TouchableOpacity onPress={() => setDetailsModalVisible(false)}>
+                  <ChevronLeft size={28} color="#1e293b" />
+               </TouchableOpacity>
+               <Text style={styles.headerTitle}>Booking Details</Text>
+               <View style={{width: 28}} />
+            </View>
+            <ScrollView contentContainerStyle={{padding: 20}}>
+                {selectedBookingDetails?.imageUri && (
+                   <Image source={{uri: selectedBookingDetails.imageUri}} style={{width: '100%', height: 250, borderRadius: 15, marginBottom: 20}} />
+                )}
+                <View style={styles.inputCard}>
+                    <Text style={{fontWeight: 'bold', fontSize: 16, marginBottom: 10, color: '#1e293b'}}>Mission Description</Text>
+                    <Text style={{color: '#475569', fontSize: 15, lineHeight: 22}}>
+                        {selectedBookingDetails?.description || "No description provided."}
+                    </Text>
+                </View>
+                <View style={styles.inputCard}>
+                    <Text style={{fontWeight: 'bold', fontSize: 16, marginBottom: 10, color: '#1e293b'}}>Location Details</Text>
+                    {selectedBookingDetails?.lat ? (
+                       <Text style={{color: '#475569', fontSize: 15}}>Provided (Lat: {selectedBookingDetails.lat}, Lng: {selectedBookingDetails.lng})</Text>
+                    ) : (
+                       <Text style={{color: '#475569', fontSize: 15}}>No coordinate location provided (Skipped).</Text>
+                    )}
+                </View>
+            </ScrollView>
+         </SafeAreaView>
+      </Modal>
         </>
       )}
     </SafeAreaView>
@@ -995,6 +1101,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#f1f5f9',
   },
+  inputCard: { backgroundColor: '#fff', borderRadius: 18, padding: 18, minHeight: 120, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
 
   // Empty States
   emptyState: {

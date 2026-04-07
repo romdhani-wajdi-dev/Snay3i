@@ -5,6 +5,8 @@ import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, 
 import { auth, db } from '../src/config/firebase';
 import { collection, onSnapshot, query, where, doc, updateDoc, addDoc } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
+import NetInfo from '@react-native-community/netinfo';
+
 
 const CATEGORIES = [
   { label: 'All', value: 'All', emoji: '✨' },
@@ -39,10 +41,18 @@ const HomeScreen = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
+  const [isConnected, setIsConnected] = useState(true);
 
   // Background Animation values
   const floatAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const unsubscribeNet = NetInfo.addEventListener(state => {
+      setIsConnected(state.isInternetReachable !== false && state.isConnected);
+    });
+    return () => unsubscribeNet();
+  }, []);
 
   useEffect(() => {
     // Floating animation for circle 1
@@ -197,9 +207,9 @@ const HomeScreen = ({ navigation }) => {
             />
             {/* Connectivity Diagnostic Label */}
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: auth.currentUser ? '#22c55e' : '#94a3b8', marginRight: 5 }} />
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: isConnected ? '#22c55e' : '#94a3b8', marginRight: 5 }} />
               <Text style={{ fontSize: 10, color: '#94a3b8', fontWeight: 'bold' }}>
-                {auth.currentUser ? 'ONLINE' : 'OFFLINE'} ({db?.app?.options?.projectId === 'monprojet-12cac' ? '12CAC' : 'UNKNOWN'})
+                {isConnected ? 'ONLINE' : 'OFFLINE'}
               </Text>
             </View>
           </View>

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator, PermissionsAndroid, Platform, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator, PermissionsAndroid, Platform, Modal, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, CheckCircle2, Circle, ChevronLeft, MapPin, Navigation } from 'lucide-react-native';
+import { Camera, CheckCircle2, Circle, ChevronLeft, MapPin, Navigation, Image as ImageIcon } from 'lucide-react-native';
 import WebView from 'react-native-webview';
 import { addDoc, collection, doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../src/config/firebase';
@@ -89,9 +89,43 @@ const BookingScreen = ({ route, navigation }) => {
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [unavailableDates, setUnavailableDates] = useState([]);
+  const [fullDates, setFullDates] = useState([]);
   const [pickedLocation, setPickedLocation] = useState(null);
   const [mapModalVisible, setMapModalVisible] = useState(false);
   const [fetchingLocation, setFetchingLocation] = useState(false);
+  const [currentStep, setCurrentStep] = useState(1);
+  const [imageUri, setImageUri] = useState(null);
+
+  const handlePickImage = async () => {
+    const { launchImageLibrary } = require('react-native-image-picker');
+    const result = await launchImageLibrary({ mediaType: 'photo', quality: 0.5 });
+    if (!result.didCancel && result.assets && result.assets.length > 0) {
+      setImageUri(result.assets[0].uri);
+    }
+  };
+
+  const handleNext = () => {
+    if (currentStep === 1) setCurrentStep(2);
+    else if (currentStep === 2) {
+      if (!description.trim()) {
+        Alert.alert("Missing Details", "Please describe your problem.");
+        return;
+      }
+      setCurrentStep(3);
+    } else if (currentStep === 3) {
+      if (!pickedLocation) {
+        Alert.alert("Missing Location", "Please select a location or use 'Skip Location'.");
+        return;
+      }
+      setCurrentStep(4);
+    }
+  };
+
+  const handleSkipLocation = async () => {
+     setPickedLocation(null);
+     await handleBooking(true);
+  };
+
 
   const requestLocationPermission = async () => {
     if (Platform.OS === 'ios') {
@@ -134,6 +168,7 @@ const BookingScreen = ({ route, navigation }) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setUnavailableDates(data.unavailableDates || []);
+        setFullDates(data.fullDates || []);
       }
     });
 
@@ -147,12 +182,12 @@ const BookingScreen = ({ route, navigation }) => {
     }
   }, [unavailableDates, dates]);
 
-  const handleBooking = async () => {
+  const handleBooking = async (skipLocationCheck = false) => {
     if (!description.trim()) {
       Alert.alert("Missing Details", "Please describe your problem.");
       return;
     }
-    if (!pickedLocation) { 
+    if (!pickedLocation && !skipLocationCheck) { 
        Alert.alert("Missing Location", "Please select a location on the map or use your current GPS location.");
        return;
     }
@@ -175,10 +210,11 @@ const BookingScreen = ({ route, navigation }) => {
         date: selectedDate,
         slot: selectedSlot,
         description: description,
+        imageUri: imageUri || null,
         price: pro.price,
         status: "pending",
-        lat: pickedLocation.lat,
-        lng: pickedLocation.lng,
+        lat: pickedLocation ? pickedLocation.lat : null,
+        lng: pickedLocation ? pickedLocation.lng : null,
         createdAt: new Date().toISOString()
       };
 
@@ -217,97 +253,165 @@ const BookingScreen = ({ route, navigation }) => {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}><ChevronLeft size={28} color="#1e293b" /></TouchableOpacity>
-        <Text style={styles.headerTitle}>BOOK SERVICE</Text>
+        <TouchableOpacity onPress={() => {
+            if (currentStep > 1) setCurrentStep(currentStep - 1);
+            else navigation.goBack();
+        }}>
+            <ChevronLeft size={28} color="#1e293b" />
+        </TouchableOpacity>
+        <View style={{ alignItems: 'center' }}>
+            <Text style={styles.headerTitle}>BOOKING</Text>
+            <Text style={{ fontSize: 10, color: '#94a3b8', fontWeight: 'bold' }}>STEP {currentStep} OF 4</Text>
+        </View>
         <View style={{ width: 28 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>1. CHOOSE A DATE</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateList}>
-          {dates.map((item) => {
-            const isUnavailable = unavailableDates.includes(item.id);
+      <View style={styles.stepperContainer}>
+        {['SCHEDULE', 'DETAILS', 'LOCATION', 'REVIEW'].map((step, index) => {
+            const isActive = currentStep === index + 1;
+            const isPast = currentStep > index + 1;
             return (
-              <TouchableOpacity
-                key={item.id}
-                onPress={() => !isUnavailable && setSelectedDate(item.id)}
-                disabled={isUnavailable}
-                style={[
-                  styles.dateCard,
-                  selectedDate === item.id && styles.dateCardSelected,
-                  isUnavailable && { backgroundColor: '#fee2e2', borderColor: '#ef4444', borderWidth: 1 }
-                ]}
-              >
-                <Text style={[styles.dateDay, selectedDate === item.id && styles.textWhite, isUnavailable && { color: '#ef4444' }]}>
-                  {item.dayName}
-                </Text>
-                <Text style={[styles.dateNumber, selectedDate === item.id && styles.textWhite, isUnavailable && { color: '#ef4444' }]}>
-                  {item.dayNumber}
-                </Text>
-                {isUnavailable && <Text style={{ fontSize: 10, color: '#ef4444', fontWeight: 'bold', marginTop: 2 }}>OFF</Text>}
-              </TouchableOpacity>
+                <View key={step} style={styles.stepItemWrapper}>
+                    <View style={[styles.stepCircle, isActive ? styles.stepCircleActive : (isPast ? styles.stepCirclePast : {})]}>
+                        <CheckCircle2 size={18} color={isPast ? '#3b82f6' : (isActive ? '#fff' : '#cbd5e1')} />
+                    </View>
+                    <Text style={[styles.stepLabel, isActive && styles.stepLabelActive, isPast && styles.stepLabelPast]}>{step}</Text>
+                </View>
             );
-          })}
-        </ScrollView>
+        })}
+      </View>
 
-        <Text style={styles.sectionTitle}>2. TIME SLOT</Text>
-        <View style={styles.slotContainer}>
-          {['Morning', 'Afternoon'].map((slot) => (
-            <TouchableOpacity key={slot} style={[styles.slotOption, selectedSlot === slot && styles.slotOptionActive]} onPress={() => setSelectedSlot(slot)}>
-              {selectedSlot === slot ? <CheckCircle2 size={24} color="#3b82f6" /> : <Circle size={24} color="#cbd5e1" />}
-              <Text style={styles.slotText}>{slot === 'Morning' ? 'Morning (8:00 - 12:00)' : 'Afternoon (14:00 - 18:00)'}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {currentStep === 1 && (
+            <>
+                <Text style={styles.sectionTitle}>Choose a Date</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateList}>
+                  {dates.map((item) => {
+                    const isUnavailable = unavailableDates.includes(item.id);
+                    const isFull = fullDates.includes(item.id);
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        onPress={() => !isUnavailable && setSelectedDate(item.id)}
+                        disabled={isUnavailable}
+                        style={[
+                          styles.dateCard,
+                          selectedDate === item.id && styles.dateCardSelected,
+                          isUnavailable && { backgroundColor: isFull ? '#fef3c7' : '#fee2e2', borderColor: isFull ? '#f59e0b' : '#ef4444', borderWidth: 1 }
+                        ]}
+                      >
+                        <Text style={[styles.dateDay, selectedDate === item.id && styles.textWhite, isUnavailable && { color: isFull ? '#d97706' : '#ef4444' }]}>
+                          {item.dayName}
+                        </Text>
+                        <Text style={[styles.dateNumber, selectedDate === item.id && styles.textWhite, isUnavailable && { color: isFull ? '#d97706' : '#ef4444' }]}>
+                          {item.dayNumber}
+                        </Text>
+                        {isUnavailable && <Text style={{ fontSize: 10, color: isFull ? '#d97706' : '#ef4444', fontWeight: 'bold', marginTop: 2 }}>{isFull ? 'FULL' : 'OFF'}</Text>}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
 
-        <Text style={styles.sectionTitle}>3. MISSION DETAILS</Text>
-        <View style={styles.inputCard}>
-          <TextInput
-            placeholder="Describe your problem here..."
-            multiline
-            style={styles.textInput}
-            value={description}
-            onChangeText={setDescription}
-          />
-        </View>
-        <TouchableOpacity style={styles.photoButton}>
-          <Camera size={22} color="#1e293b" />
-          <Text style={styles.photoButtonText}>+ Add a photo of the damage</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.sectionTitle}>4. SERVICE LOCATION</Text>
-        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 15 }}>
-          <TouchableOpacity 
-             style={[styles.locationBtn, { flex: 1, backgroundColor: '#eff6ff', borderColor: '#3b82f6', borderWidth: 1 }]}
-             onPress={() => setMapModalVisible(true)}
-          >
-             <MapPin size={20} color="#3b82f6" />
-             <Text style={{ color: '#3b82f6', fontWeight: 'bold', marginLeft: 8 }}>{pickedLocation ? 'Change Pin' : 'Pick on Map'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-             style={[styles.locationBtn, { flex: 1, backgroundColor: '#f0fdf4', borderColor: '#22c55e', borderWidth: 1 }]}
-             onPress={fetchCurrentLocation}
-             disabled={fetchingLocation}
-          >
-             {fetchingLocation ? <ActivityIndicator size="small" color="#22c55e" /> : <Navigation size={20} color="#22c55e" />}
-             <Text style={{ color: '#16a34a', fontWeight: 'bold', marginLeft: 8 }}>Use GPS</Text>
-          </TouchableOpacity>
-        </View>
-        
-        {pickedLocation && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 25, backgroundColor: '#dcfce7', padding: 12, borderRadius: 12 }}>
-            <CheckCircle2 size={18} color="#16a34a" />
-            <Text style={{ color: '#16a34a', fontWeight: 'bold', marginLeft: 8, flex: 1 }}>Location selected!</Text>
-          </View>
+                <Text style={styles.sectionTitle}>Time Slot</Text>
+                <View style={styles.slotContainer}>
+                  {['Morning', 'Afternoon'].map((slot) => (
+                    <TouchableOpacity key={slot} style={[styles.slotOption, selectedSlot === slot && styles.slotOptionActive]} onPress={() => setSelectedSlot(slot)}>
+                      {selectedSlot === slot ? <CheckCircle2 size={24} color="#3b82f6" /> : <Circle size={24} color="#cbd5e1" />}
+                      <Text style={styles.slotText}>{slot === 'Morning' ? 'Morning (8:00 - 12:00)' : 'Afternoon (14:00 - 18:00)'}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+            </>
         )}
 
-        <TouchableOpacity style={styles.totalButton} onPress={handleBooking} disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.totalButtonText}>TOTAL ESTIMATED: {pro.price}€</Text>
-          )}
-        </TouchableOpacity>
+        {currentStep === 2 && (
+            <>
+                <Text style={styles.sectionTitle}>Mission Details</Text>
+                <View style={styles.inputCard}>
+                  <TextInput
+                    placeholder="Describe your problem here..."
+                    multiline
+                    style={styles.textInput}
+                    value={description}
+                    onChangeText={setDescription}
+                  />
+                </View>
+                <TouchableOpacity style={styles.photoButton} onPress={handlePickImage}>
+                  {imageUri ? <ImageIcon size={22} color="#3b82f6" /> : <Camera size={22} color="#1e293b" />}
+                  <Text style={[styles.photoButtonText, imageUri && { color: '#3b82f6' }]}>
+                      {imageUri ? "Photo Attached (Tap to change)" : "+ Add a photo of the damage"}
+                  </Text>
+                </TouchableOpacity>
+                {imageUri && (
+                    <Image source={{ uri: imageUri }} style={{ width: '100%', height: 150, borderRadius: 15, marginBottom: 20 }} />
+                )}
+            </>
+        )}
+
+        {currentStep === 3 && (
+            <>
+                <Text style={styles.sectionTitle}>Service Location</Text>
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 15 }}>
+                  <TouchableOpacity 
+                     style={[styles.locationBtn, { flex: 1, backgroundColor: '#eff6ff', borderColor: '#3b82f6', borderWidth: 1 }]}
+                     onPress={() => setMapModalVisible(true)}
+                  >
+                     <MapPin size={20} color="#3b82f6" />
+                     <Text style={{ color: '#3b82f6', fontWeight: 'bold', marginLeft: 8 }}>{pickedLocation ? 'Change Pin' : 'Pick on Map'}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                     style={[styles.locationBtn, { flex: 1, backgroundColor: '#f0fdf4', borderColor: '#22c55e', borderWidth: 1 }]}
+                     onPress={fetchCurrentLocation}
+                     disabled={fetchingLocation}
+                  >
+                     {fetchingLocation ? <ActivityIndicator size="small" color="#22c55e" /> : <Navigation size={20} color="#22c55e" />}
+                     <Text style={{ color: '#16a34a', fontWeight: 'bold', marginLeft: 8 }}>Use GPS</Text>
+                  </TouchableOpacity>
+                </View>
+                
+                {pickedLocation && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 25, backgroundColor: '#dcfce7', padding: 12, borderRadius: 12 }}>
+                    <CheckCircle2 size={18} color="#16a34a" />
+                    <Text style={{ color: '#16a34a', fontWeight: 'bold', marginLeft: 8, flex: 1 }}>Location selected!</Text>
+                  </View>
+                )}
+                
+                <View style={{ marginVertical: 20 }}>
+                    <Text style={{ textAlign: 'center', color: '#64748b', marginBottom: 10 }}>Or skip and proceed without a location</Text>
+                    <TouchableOpacity style={[styles.totalButton, { backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1' }]} onPress={handleSkipLocation} disabled={loading}>
+                        <Text style={[styles.totalButtonText, { color: '#64748b' }]}>SKIP LOCATION & BOOK</Text>
+                    </TouchableOpacity>
+                </View>
+            </>
+        )}
+
+        {currentStep === 4 && (
+            <>
+                <Text style={styles.sectionTitle}>Review Summary</Text>
+                <View style={styles.inputCard}>
+                    <Text style={{fontWeight: 'bold', marginBottom: 5}}>Professional: {pro.name || pro.job}</Text>
+                    <Text style={{color: '#475569', marginBottom: 15}}>{selectedDate} - {selectedSlot}</Text>
+                    <Text style={{fontWeight: 'bold', marginBottom: 5}}>Problem Description:</Text>
+                    <Text style={{color: '#475569', marginBottom: 15}}>{description}</Text>
+                    <Text style={{fontWeight: 'bold', marginBottom: 5}}>Location:</Text>
+                    <Text style={{color: '#475569'}}>{pickedLocation ? "Provided via Map/GPS" : "Not Provided"}</Text>
+                </View>
+            </>
+        )}
+
+        {currentStep < 4 ? (
+            <TouchableOpacity style={styles.totalButton} onPress={handleNext}>
+                <Text style={styles.totalButtonText}>CONTINUE</Text>
+            </TouchableOpacity>
+        ) : (
+            <TouchableOpacity style={styles.totalButton} onPress={() => handleBooking(false)} disabled={loading}>
+                {loading ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.totalButtonText}>CONFIRM & BOOK</Text>
+                )}
+            </TouchableOpacity>
+        )}
         <View style={{ height: 40 }} />
       </ScrollView>
 
@@ -339,28 +443,36 @@ const BookingScreen = ({ route, navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  stepperContainer: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 15, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  stepItemWrapper: { alignItems: 'center', flex: 1 },
+  stepCircle: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center', marginBottom: 5 },
+  stepCircleActive: { backgroundColor: '#3b82f6', elevation: 3 },
+  stepCirclePast: { backgroundColor: '#eff6ff' },
+  stepLabel: { fontSize: 9, color: '#94a3b8', fontWeight: 'bold' },
+  stepLabelActive: { color: '#3b82f6' },
+  stepLabelPast: { color: '#3b82f6' },
   container: { flex: 1, backgroundColor: '#f8fafc' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15, backgroundColor: '#fff' },
-  headerTitle: { fontSize: 17, fontWeight: '900', color: '#1e293b' },
+  headerTitle: { fontSize: 17, fontWeight: '900', color: '#1e293b', letterSpacing: 1 },
   scrollContent: { padding: 20 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', marginBottom: 15, color: '#1e293b' },
+  sectionTitle: { fontSize: 18, fontWeight: '800', marginBottom: 20, color: '#1e293b' },
   dateList: { flexDirection: 'row', marginBottom: 25 },
-  dateCard: { backgroundColor: '#fff', width: 70, height: 85, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginRight: 10, elevation: 3 },
-  dateCardSelected: { backgroundColor: '#3b82f6' },
-  dateDay: { fontSize: 13, color: '#64748b' },
-  dateNumber: { fontSize: 22, fontWeight: 'bold' },
+  dateCard: { backgroundColor: '#fff', width: 75, height: 95, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginRight: 12, elevation: 2 },
+  dateCardSelected: { backgroundColor: '#3b82f6', elevation: 5 },
+  dateDay: { fontSize: 13, color: '#64748b', fontWeight: 'bold' },
+  dateNumber: { fontSize: 24, fontWeight: '900', marginTop: 4 },
   textWhite: { color: '#fff' },
   slotContainer: { marginBottom: 25 },
-  slotOption: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 15, borderRadius: 15, marginBottom: 10, borderWidth: 1, borderColor: '#f1f5f9' },
-  slotOptionActive: { borderColor: '#3b82f6', backgroundColor: '#f0f7ff' },
-  slotText: { marginLeft: 10, fontSize: 15, color: '#64748b', fontWeight: 'bold' },
-  inputCard: { backgroundColor: '#fff', borderRadius: 15, padding: 15, minHeight: 120, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
+  slotOption: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 18, borderRadius: 16, marginBottom: 12, borderWidth: 1, borderColor: '#f1f5f9', elevation: 1 },
+  slotOptionActive: { borderColor: '#3b82f6', backgroundColor: '#f0f7ff', elevation: 3 },
+  slotText: { marginLeft: 12, fontSize: 15, color: '#475569', fontWeight: '600' },
+  inputCard: { backgroundColor: '#fff', borderRadius: 18, padding: 18, minHeight: 120, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
   textInput: { flex: 1, fontSize: 15, textAlignVertical: 'top', color: '#1e293b' },
-  photoButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 15, borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', marginBottom: 30 },
-  photoButtonText: { marginLeft: 10, fontWeight: '600', color: '#475569' },
-  locationBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 12 },
+  photoButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', marginBottom: 30, backgroundColor: '#f8fafc' },
+  photoButtonText: { marginLeft: 10, fontWeight: '600', color: '#64748b' },
+  locationBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 16, elevation: 1 },
   totalButton: { backgroundColor: '#3b82f6', height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', elevation: 4 },
-  totalButtonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
+  totalButtonText: { color: '#fff', fontSize: 16, fontWeight: 'bold', letterSpacing: 1 }
 });
 
 export default BookingScreen;
