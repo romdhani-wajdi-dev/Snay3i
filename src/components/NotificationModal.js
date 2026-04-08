@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal } from 'react-native';
 import { Bell, X } from 'lucide-react-native';
-import { doc, updateDoc, db } from '../config/firebase';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../config/firebase';
 
 const NotificationModal = ({ visible, onClose, notifications, onAction }) => {
   return (

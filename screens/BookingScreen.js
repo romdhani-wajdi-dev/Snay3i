@@ -467,7 +467,7 @@ const styles = StyleSheet.create({
   slotOptionActive: { borderColor: '#3b82f6', backgroundColor: '#f0f7ff', elevation: 3 },
   slotText: { marginLeft: 12, fontSize: 15, color: '#475569', fontWeight: '600' },
   inputCard: { backgroundColor: '#fff', borderRadius: 18, padding: 18, minHeight: 120, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
-  textInput: { flex: 1, fontSize: 15, textAlignVertical: 'top', color: '#1e293b' },
+  textInput: { flex: 1, fontSize: 15, textAlignVertical: 'top', color: '#000' },
   photoButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', marginBottom: 30, backgroundColor: '#f8fafc' },
   photoButtonText: { marginLeft: 10, fontWeight: '600', color: '#64748b' },
   locationBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 16, elevation: 1 },

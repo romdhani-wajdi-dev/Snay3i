@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, StatusBar, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { User, Mail, Lock, ArrowRight, Github, Chrome, Phone } from 'lucide-react-native';
+import { User, Mail, Lock, ArrowRight, Github, Chrome, Phone, Eye, EyeOff } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
@@ -15,6 +15,7 @@ const AuthScreen = ({ navigation }) => {
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
@@ -98,7 +99,17 @@ const AuthScreen = ({ navigation }) => {
               </View>
               <View style={styles.inputWrapper}>
                 <Lock size={20} color="#94a3b8" />
-                <TextInput placeholder="Password" style={styles.input} secureTextEntry placeholderTextColor="#94a3b8" value={password} onChangeText={setPassword} />
+                <TextInput 
+                  placeholder="Password" 
+                  style={styles.input} 
+                  secureTextEntry={!showPassword} 
+                  placeholderTextColor="#94a3b8" 
+                  value={password} 
+                  onChangeText={setPassword} 
+                />
+                <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 10 }}>
+                  {showPassword ? <EyeOff size={20} color="#94a3b8" /> : <Eye size={20} color="#94a3b8" />}
+                </TouchableOpacity>
               </View>
 
               <TouchableOpacity style={styles.mainButton} onPress={handleAuth} disabled={loading}>
@@ -142,7 +153,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 42, fontWeight: 'bold', color: '#1e293b', lineHeight: 50 },
   underline: { width: 60, height: 6, backgroundColor: '#3b82f6', marginTop: 10, borderRadius: 3 },
   inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 15, height: 60, borderRadius: 16, marginBottom: 16, borderWidth: 1, borderColor: '#e2e8f0', elevation: 2 },
-  input: { flex: 1, marginLeft: 12, fontSize: 16, color: '#1e293b' },
+  input: { flex: 1, marginLeft: 12, fontSize: 16, color: '#000' },
   mainButton: { backgroundColor: '#3b82f6', height: 60, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', elevation: 4, marginTop: 10 },
   buttonText: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginRight: 10 },
   buttonIcon: { backgroundColor: '#fff', padding: 6, borderRadius: 10 },

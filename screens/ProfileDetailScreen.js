@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X } from 'lucide-react-native';
+import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
-import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 const ProfileDetailScreen = ({ route, navigation }) => {
   const { pro } = route.params;
@@ -106,6 +106,64 @@ const ProfileDetailScreen = ({ route, navigation }) => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleStartChat = async () => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      Alert.alert("Authentication Required", "Please log in to chat.");
+      return;
+    }
+
+    if (isOwner) {
+      Alert.alert("Action Not Allowed", "You cannot chat with yourself.");
+      return;
+    }
+
+    try {
+      const chatDocId = [currentUser.uid, pro.userId].sort().join('_');
+      const chatDocRef = doc(db, 'chats', chatDocId);
+      
+      let chatExists = false;
+      try {
+        const chatSnap = await getDoc(chatDocRef);
+        chatExists = chatSnap.exists();
+      } catch (permissionError) {
+        // If we get Permission Denied, it's likely a new chat that doesn't exist yet,
+        // and our rules deny 'get' for documents we're not a participant of.
+        console.log("Chat existence check permission error (likely new chat):", permissionError.code);
+        chatExists = false; 
+      }
+
+      if (!chatExists) {
+        await setDoc(chatDocRef, {
+          participants: [currentUser.uid, pro.userId],
+          participantNames: {
+            [currentUser.uid]: currentUser.displayName || 'Client',
+            [pro.userId]: pro.name || 'Provider'
+          },
+          participantAvatars: {
+            [currentUser.uid]: 'https://randomuser.me/api/portraits/men/1.jpg',
+            [pro.userId]: pro.image || 'https://randomuser.me/api/portraits/lego/1.jpg'
+          },
+          lastMessage: '',
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      }
+
+      navigation.navigate('Chat', { 
+        chatId: chatDocId, 
+        otherUser: { 
+          uid: pro.userId, 
+          name: pro.name || 'Provider', 
+          avatar: pro.image || 'https://randomuser.me/api/portraits/lego/1.jpg' 
+        } 
+      });
+    } catch (error) {
+      console.error("Chat init error:", error);
+      Alert.alert("Error", "Could not start chat: " + error.message);
+    }
+
   };
 
   // Helper component to render stars
@@ -224,10 +282,20 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
       {!isOwner && (
         <View style={styles.footer}>
-          <View>
-            <Text style={styles.priceLabel}>Price</Text>
-            <Text style={styles.price}>{pro.price ? `${pro.price}€/h` : "Quote"}</Text>
-          </View>
+          <TouchableOpacity 
+            style={styles.chatIconBtn} 
+            onPress={handleStartChat}
+          >
+            <MessageSquare size={24} color="#2563eb" />
+          </TouchableOpacity>
+          
+          <TouchableOpacity 
+            style={styles.payBtn} 
+            onPress={() => navigation.navigate('Payment', { pro })}
+          >
+            <Text style={styles.payText}>Pay {pro.price}€</Text>
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.bookBtn} onPress={() => navigation.navigate('Booking', { pro })}>
             <Text style={styles.bookText}>Book Now</Text>
           </TouchableOpacity>
@@ -312,15 +380,36 @@ const styles = StyleSheet.create({
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#1e293b' },
   starSelection: { alignItems: 'center', marginVertical: 10, backgroundColor: '#f8fafc', padding: 20, borderRadius: 16 },
-  textInput: { backgroundColor: '#f1f5f9', borderRadius: 16, padding: 15, height: 120, fontSize: 16, color: '#1e293b' },
+  reviewInput: { backgroundColor: '#f8fafc', borderRadius: 15, padding: 15, height: 120, fontSize: 16, color: '#000', textAlignVertical: 'top', borderWidth: 1, borderColor: '#e2e8f0' },
   submitReviewBtn: { backgroundColor: '#3b82f6', padding: 18, borderRadius: 16, alignItems: 'center', marginTop: 25, marginBottom: 10 },
   submitReviewText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
 
   footer: { position: 'absolute', bottom: 0, width: '100%', padding: 25, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, elevation: 20, shadowColor: '#000', shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.1, shadowRadius: 10 },
   priceLabel: { fontSize: 12, color: '#64748b', fontWeight: 'bold' },
   price: { fontSize: 24, fontWeight: '900', color: '#2563eb' },
-  bookBtn: { backgroundColor: '#3b82f6', paddingHorizontal: 45, paddingVertical: 18, borderRadius: 25, elevation: 5 },
-  bookText: { color: '#fff', fontWeight: 'bold', fontSize: 16 }
+  chatIconBtn: { 
+    width: 55, 
+    height: 55, 
+    borderRadius: 20, 
+    backgroundColor: '#eff6ff', 
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    borderWidth: 1, 
+    borderColor: '#bfdbfe' 
+  },
+  payBtn: { 
+    backgroundColor: '#10b981', 
+    paddingHorizontal: 25, 
+    paddingVertical: 18, 
+    borderRadius: 25, 
+    elevation: 5,
+    marginHorizontal: 10,
+    flex: 1,
+    alignItems: 'center'
+  },
+  payText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
+  bookBtn: { backgroundColor: '#3b82f6', paddingHorizontal: 25, paddingVertical: 18, borderRadius: 25, elevation: 5, flex: 1, alignItems: 'center' },
+  bookText: { color: '#fff', fontWeight: 'bold', fontSize: 15 }
 });
 
 export default ProfileDetailScreen;

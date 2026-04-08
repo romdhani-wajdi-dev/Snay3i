@@ -31,6 +31,7 @@ import {
   Home
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
+import BottomTabs from '../src/components/BottomTabs';
 
 const CATEGORIES = [
   { label: '🔧 Plumbing', value: 'Plumbing' },
@@ -741,22 +742,7 @@ const ProfileScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
-      <View style={styles.bottomTabContainer}>
-        <View style={styles.bottomTabContent}>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}>
-            <Home size={24} color="#94a3b8" />
-            <Text style={styles.tabLabel}>Home</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('ManageService')}>
-            <Briefcase size={24} color="#94a3b8" />
-            <Text style={styles.tabLabel}>Manage</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}>
-            <UserIcon size={24} color="#2563eb" />
-            <Text style={[styles.tabLabel, { color: '#2563eb' }]}>Profile</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <BottomTabs navigation={navigation} activeTab="Profile" />
     </SafeAreaView>
   );
 };
@@ -781,7 +767,7 @@ const styles = StyleSheet.create({
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#1e293b' },
   label: { fontSize: 14, fontWeight: '600', color: '#64748b', marginBottom: 8, marginTop: 15 },
-  input: { backgroundColor: '#f1f5f9', padding: 15, borderRadius: 12, fontSize: 16, color: '#1e293b' },
+  input: { backgroundColor: '#f8fafc', padding: 15, borderRadius: 12, fontSize: 16, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', color: '#000' },
   inputWithIconContainer: { flexDirection: 'row', alignItems: 'center', position: 'relative' },
   inputIcon: { position: 'absolute', left: 15, zIndex: 1 },
   publishBtn: { backgroundColor: '#3b82f6', padding: 18, borderRadius: 15, alignItems: 'center', marginTop: 30, marginBottom: 20 },

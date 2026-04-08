@@ -30,7 +30,11 @@ import {
   AlertCircle,
   Home,
   User,
-  MapPin, // Added
+  MapPin,
+  MessageSquare,
+  ChevronRight,
+  Bell,
+  X,
 } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import {
@@ -42,9 +46,10 @@ import {
   addDoc,
   doc,
   setDoc,
+  getDocs,
 } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
-import { Bell } from 'lucide-react-native';
+import BottomTabs from '../src/components/BottomTabs';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -313,7 +318,20 @@ const ManageServiceScreen = ({ navigation }) => {
           message: message,
           read: false,
           createdAt: new Date().toISOString(),
+          bookingId: booking.id,
         });
+      }
+
+      // SYNC: Mark all related unread notifications as read
+      const syncQuery = query(
+        collection(db, 'notifications'),
+        where('targetUserId', '==', user.uid),
+        where('bookingId', '==', booking.id),
+        where('read', '==', false)
+      );
+      const syncSnap = await getDocs(syncQuery);
+      for (const d of syncSnap.docs) {
+        await updateDoc(doc(db, 'notifications', d.id), { read: true });
       }
 
       Alert.alert(
@@ -325,8 +343,19 @@ const ManageServiceScreen = ({ navigation }) => {
     }
   };
 
+  const handleCompleteBooking = async (booking) => {
+    try {
+      setLoading(true);
+      await updateDoc(doc(db, 'bookings', booking.id), { status: 'completed' });
+      Alert.alert("Success", "Booking marked as completed!");
+    } catch (error) {
+      Alert.alert("Error", "Could not complete booking.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleNotificationAction = async (notif, action) => {
-    setNotifModalVisible(false);
     if (action === 'read') {
       try {
         await updateDoc(doc(db, 'notifications', notif.id), { read: true });
@@ -358,9 +387,11 @@ const ManageServiceScreen = ({ navigation }) => {
 
   const getStatusStyle = (status) => {
     switch (status) {
-      case 'accepted': return { bg: '#dcfce7', text: '#16a34a', label: 'Accepted' };
-      case 'rejected': return { bg: '#fef2f2', text: '#dc2626', label: 'Rejected' };
-      default: return { bg: '#fef3c7', text: '#d97706', label: 'Pending' };
+      case 'accepted': return { label: 'Accepted', bg: '#dcfce7', text: '#166534' };
+      case 'rejected': return { label: 'Rejected', bg: '#fee2e2', text: '#991b1b' };
+      case 'cancelled_by_pro': return { label: 'Cancelled', bg: '#fef2f2', text: '#ef4444' };
+      case 'completed': return { label: 'Done', bg: '#dcfce7', text: '#15803d' };
+      default: return { label: 'Pending', bg: '#fef3c7', text: '#92400e' };
     }
   };
 
@@ -810,22 +841,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
       </Animated.ScrollView>
 
-      <View style={styles.bottomTabContainer}>
-        <View style={styles.bottomTabContent}>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}>
-            <Home size={24} color="#94a3b8" />
-            <Text style={styles.tabLabel}>Home</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('ManageService')}>
-            <Briefcase size={24} color="#2563eb" />
-            <Text style={[styles.tabLabel, { color: '#2563eb' }]}>Manage</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}>
-            <User size={24} color="#94a3b8" />
-            <Text style={styles.tabLabel}>Profile</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <BottomTabs navigation={navigation} activeTab="Manage" />
 
       <NotificationModal 
         visible={notifModalVisible} 
@@ -1143,6 +1159,27 @@ const styles = StyleSheet.create({
   bottomTabContent: { flexDirection: 'row', backgroundColor: '#ffffff', height: 75, borderRadius: 30, alignItems: 'center', justifyContent: 'space-around', elevation: 20, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   tabItem: { alignItems: 'center', justifyContent: 'center', width: '33%' },
   tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 4, color: '#94a3b8' },
+  doneBtn: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    backgroundColor: '#10b981', 
+    paddingVertical: 10, 
+    paddingHorizontal: 15, 
+    borderRadius: 12, 
+    marginTop: 15,
+    justifyContent: 'center'
+  },
+  doneBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  completedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f0fdf4',
+    padding: 10,
+    borderRadius: 12,
+    marginTop: 15,
+    justifyContent: 'center'
+  },
+  completedTagText: { color: '#15803d', fontWeight: 'bold', fontSize: 14, marginLeft: 6 }
 });
 
 export default ManageServiceScreen;

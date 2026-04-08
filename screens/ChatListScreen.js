@@ -1,0 +1,158 @@
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { auth, db } from '../src/config/firebase';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { MessageSquare, ChevronRight } from 'lucide-react-native';
+import BottomTabs from '../src/components/BottomTabs';
+
+const ChatListScreen = ({ navigation }) => {
+  const [chats, setChats] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const currentUser = auth.currentUser;
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    // Removed orderBy to avoid needing a composite index.
+    // We sort in JavaScript instead — much more reliable.
+    const q = query(
+      collection(db, 'chats'),
+      where('participants', 'array-contains', currentUser.uid)
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const chatList = [];
+      snapshot.forEach((doc) => {
+        chatList.push({ id: doc.id, ...doc.data() });
+      });
+
+      // Sort by updatedAt descending (newest first), handling both Timestamps and strings
+      chatList.sort((a, b) => {
+        const timeA = a.updatedAt?.toDate ? a.updatedAt.toDate().getTime() : (a.updatedAt ? new Date(a.updatedAt).getTime() : 0);
+        const timeB = b.updatedAt?.toDate ? b.updatedAt.toDate().getTime() : (b.updatedAt ? new Date(b.updatedAt).getTime() : 0);
+        return timeB - timeA;
+      });
+
+      setChats(chatList);
+      setLoading(false);
+
+    }, (err) => {
+      console.error("Error fetching chats:", err.code, err.message);
+      setLoading(false);
+    });
+
+    return unsubscribe;
+  }, [currentUser]);
+
+  const formatTime = (timestamp) => {
+    if (!timestamp) return '';
+    if (timestamp.toDate) {
+      return timestamp.toDate().toLocaleDateString();
+    }
+    if (typeof timestamp === 'string') {
+      return new Date(timestamp).toLocaleDateString();
+    }
+    return '';
+  };
+
+  const renderChatItem = ({ item }) => {
+    const otherUid = Object.keys(item.participantNames || {}).find(uid => uid !== currentUser.uid);
+    const otherParticipantName = item.participantNames?.[otherUid] || 'User';
+    const otherParticipantAvatar = item.participantAvatars?.[otherUid] || 'https://randomuser.me/api/portraits/lego/1.jpg';
+
+    return (
+      <TouchableOpacity 
+        style={styles.chatCard} 
+        onPress={() => navigation.navigate('Chat', { 
+          chatId: item.id, 
+          otherUser: { 
+            uid: otherUid, 
+            name: otherParticipantName, 
+            avatar: otherParticipantAvatar 
+          } 
+        })}
+      >
+        <Image source={{ uri: otherParticipantAvatar }} style={styles.avatar} />
+        <View style={styles.chatInfo}>
+          <View style={styles.chatHeader}>
+            <Text style={styles.userName}>{otherParticipantName}</Text>
+            <Text style={styles.time}>{formatTime(item.updatedAt)}</Text>
+          </View>
+          <Text style={styles.lastMessage} numberOfLines={1}>
+            {item.lastMessage || 'No messages yet'}
+          </Text>
+        </View>
+        <ChevronRight size={18} color="#94a3b8" />
+      </TouchableOpacity>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Messages</Text>
+      </View>
+
+
+
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#3b82f6" />
+        </View>
+      ) : chats.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyIconBox}>
+            <MessageSquare size={48} color="#cbd5e1" />
+          </View>
+          <Text style={styles.emptyTitle}>No messages yet</Text>
+          <Text style={styles.emptyText}>Start a conversation with a service provider to see it here.</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={chats}
+          renderItem={renderChatItem}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
+        />
+      )}
+
+      <BottomTabs navigation={navigation} activeTab="Chat" />
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  header: { padding: 20, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#1e293b' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+
+  listContent: { padding: 20, paddingBottom: 100 },
+  chatCard: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    backgroundColor: '#fff', 
+    padding: 15, 
+    borderRadius: 20, 
+    marginBottom: 12, 
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 }
+  },
+  avatar: { width: 55, height: 55, borderRadius: 27.5, marginRight: 15 },
+  chatInfo: { flex: 1 },
+  chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 },
+  userName: { fontSize: 16, fontWeight: 'bold', color: '#1e293b' },
+  time: { fontSize: 12, color: '#94a3b8' },
+  lastMessage: { fontSize: 14, color: '#64748b' },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
+  emptyIconBox: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 20, elevation: 2 },
+  emptyTitle: { fontSize: 20, fontWeight: 'bold', color: '#1e293b', marginBottom: 10 },
+  emptyText: { fontSize: 14, color: '#94a3b8', textAlign: 'center', lineHeight: 22 },
+});
+
+export default ChatListScreen;

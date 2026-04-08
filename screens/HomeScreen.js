@@ -6,6 +6,7 @@ import { auth, db } from '../src/config/firebase';
 import { collection, onSnapshot, query, where, doc, updateDoc, addDoc } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
 import NetInfo from '@react-native-community/netinfo';
+import BottomTabs from '../src/components/BottomTabs';
 
 
 const CATEGORIES = [
@@ -294,30 +295,12 @@ const HomeScreen = ({ navigation }) => {
         </ScrollView>
       </SafeAreaView>
 
-      <View style={styles.bottomTabContainer}>
-        <View style={styles.bottomTabContent}>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('Home')}>
-            <Home size={24} color="#2563eb" />
-            <Text style={[styles.tabLabel, { color: '#2563eb' }]}>Home</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('ManageService')}>
-            <Briefcase size={24} color="#94a3b8" />
-            <Text style={styles.tabLabel}>Manage</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tabItem} onPress={() => navigation.navigate('UserProfile')}>
-            <User size={24} color="#94a3b8" />
-            <Text style={styles.tabLabel}>Profile</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <BottomTabs navigation={navigation} activeTab="Home" />
       <NotificationModal 
         visible={notifModalVisible} 
         onClose={() => setNotifModalVisible(false)} 
         notifications={notifications} 
         onAction={async (notif, action) => {
-          // CLOSE MODAL IMMEDIATELY FOR BETTER UX
-          setNotifModalVisible(false);
-
           if (action === 'read') {
             try {
               await updateDoc(doc(db, 'notifications', notif.id), { read: true });
