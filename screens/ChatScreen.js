@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
-import { collection, addDoc, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, increment } from 'firebase/firestore';
 import { ChevronLeft, Send } from 'lucide-react-native';
 
 const ChatScreen = ({ route, navigation }) => {
@@ -10,6 +10,7 @@ const ChatScreen = ({ route, navigation }) => {
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [otherUserStatus, setOtherUserStatus] = useState({ online: false, lastSeen: null });
 
   const currentUser = auth.currentUser;
   const flatListRef = useRef();
@@ -29,6 +30,30 @@ const ChatScreen = ({ route, navigation }) => {
       </SafeAreaView>
     );
   }
+
+  // Reset MY unread count to 0 when I open this chat
+  useEffect(() => {
+    if (!chatId || !currentUser) return;
+    const chatDocRef = doc(db, 'chats', chatId);
+    updateDoc(chatDocRef, {
+      [`unreadCounts.${currentUser.uid}`]: 0
+    }).catch(() => {});
+  }, [chatId]);
+
+  // Monitor other user's presence
+  useEffect(() => {
+    if (!otherUser.uid) return;
+    const unsub = onSnapshot(doc(db, 'users', otherUser.uid), (snapshot) => {
+      if (snapshot.exists()) {
+        const data = snapshot.data();
+        setOtherUserStatus({
+          online: data.online || false,
+          lastSeen: data.lastSeen
+        });
+      }
+    });
+    return unsub;
+  }, [otherUser.uid]);
 
   useEffect(() => {
     if (!chatId || !currentUser) return;
@@ -74,7 +99,19 @@ const ChatScreen = ({ route, navigation }) => {
       await updateDoc(chatDocRef, {
         lastMessage: messageContent,
         updatedAt: serverTimestamp(),
+        lastSenderId: currentUser.uid,
+        [`unreadCounts.${otherUser.uid}`]: increment(1),
       });
+
+      // 3. Trigger Push Notification via Vercel Backend
+      await require('../src/services/notificationService').default.sendVercelPush(
+        db,
+        otherUser.uid,
+        currentUser.displayName || 'Snay3i',
+        messageContent,
+        { chatId: chatId }
+      );
+
     } catch (error) {
       console.error("Error sending message:", error.code, error.message);
       // Put the text back so user doesn't lose it
@@ -93,6 +130,18 @@ const ChatScreen = ({ route, navigation }) => {
       return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
     return '...';
+  };
+
+  const formatLastSeen = (timestamp) => {
+    if (!timestamp) return 'Offline';
+    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    const now = new Date();
+    const diff = (now - date) / 1000; // in seconds
+
+    if (diff < 60) return 'Online';
+    if (diff < 3600) return `Last seen ${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `Last seen ${Math.floor(diff / 3600)}h ago`;
+    return `Last seen ${date.toLocaleDateString()}`;
   };
 
   const renderMessage = ({ item }) => {
@@ -119,7 +168,9 @@ const ChatScreen = ({ route, navigation }) => {
         <Image source={{ uri: otherUser.avatar }} style={styles.headerAvatar} />
         <View style={styles.headerInfo}>
           <Text style={styles.headerName}>{otherUser.name}</Text>
-          <Text style={styles.headerStatus}>Online</Text>
+          <Text style={[styles.headerStatus, !otherUserStatus.online && { color: '#64748b' }]}>
+            {otherUserStatus.online ? 'Online' : formatLastSeen(otherUserStatus.lastSeen)}
+          </Text>
         </View>
       </View>
 

@@ -68,6 +68,7 @@ const ManageServiceScreen = ({ navigation }) => {
   const [fullDates, setFullDates] = useState([]);
   const [detailsModalVisible, setDetailsModalVisible] = useState(false);
   const [selectedBookingDetails, setSelectedBookingDetails] = useState(null);
+  const [totalUnread, setTotalUnread] = useState(0);
 
   const userName = user?.displayName || 'Provider';
 
@@ -211,6 +212,21 @@ const ManageServiceScreen = ({ navigation }) => {
     };
   }, [user]);
 
+  // Real-time unread message count for badge
+  useEffect(() => {
+    if (!user) return;
+    const chatsQ = query(
+      collection(db, 'chats'),
+      where('participants', 'array-contains', user.uid)
+    );
+    const unsubChats = onSnapshot(chatsQ, (snapshot) => {
+      let sum = 0;
+      snapshot.forEach((doc) => { sum += doc.data().unreadCounts?.[user.uid] || 0; });
+      setTotalUnread(sum);
+    });
+    return unsubChats;
+  }, [user]);
+
   // Derived data
 
   const todayBookings = useMemo(
@@ -320,6 +336,15 @@ const ManageServiceScreen = ({ navigation }) => {
           createdAt: new Date().toISOString(),
           bookingId: booking.id,
         });
+
+        // Trigger Push Notification
+        await require('../src/services/notificationService').default.sendVercelPush(
+          db,
+          booking.userId,
+          'Mise à jour de réservation',
+          message,
+          { type: 'booking_response' }
+        );
       }
 
       // SYNC: Mark all related unread notifications as read
@@ -841,7 +866,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
       </Animated.ScrollView>
 
-      <BottomTabs navigation={navigation} activeTab="Manage" />
+      <BottomTabs navigation={navigation} activeTab="Manage" unreadCount={totalUnread} />
 
       <NotificationModal 
         visible={notifModalVisible} 

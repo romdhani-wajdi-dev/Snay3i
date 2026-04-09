@@ -43,6 +43,7 @@ const HomeScreen = ({ navigation }) => {
   const [notifications, setNotifications] = useState([]);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [isConnected, setIsConnected] = useState(true);
+  const [totalUnread, setTotalUnread] = useState(0);
 
   // Background Animation values
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -137,6 +138,23 @@ const HomeScreen = ({ navigation }) => {
     return unsubscribeNotifs;
   }, [auth.currentUser]);
 
+  // Real-time unread message count for bottom tab badge
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    const chatsQuery = query(
+      collection(db, 'chats'),
+      where('participants', 'array-contains', auth.currentUser.uid)
+    );
+    const unsubChats = onSnapshot(chatsQuery, (snapshot) => {
+      let sum = 0;
+      snapshot.forEach((doc) => {
+        sum += doc.data().unreadCounts?.[auth.currentUser.uid] || 0;
+      });
+      setTotalUnread(sum);
+    });
+    return unsubChats;
+  }, [auth.currentUser]);
+
   const handleBookingAction = async (notif, newStatus) => {
     try {
       setLoading(true);
@@ -145,13 +163,23 @@ const HomeScreen = ({ navigation }) => {
       }
 
       if (notif.bookingData?.userId) {
+        const bodyMsg = `${auth.currentUser?.displayName || 'Le prestataire'} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`;
         await addDoc(collection(db, 'notifications'), {
           targetUserId: notif.bookingData.userId,
           type: 'booking_response',
-          message: `${auth.currentUser?.displayName || 'Le prestataire'} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`,
+          message: bodyMsg,
           read: false,
           createdAt: new Date().toISOString()
         });
+        
+        // Trigger Push Notification
+        await require('../src/services/notificationService').default.sendVercelPush(
+          db,
+          notif.bookingData.userId,
+          'Mise à jour de réservation',
+          bodyMsg,
+          { type: 'booking' }
+        );
       }
 
       await updateDoc(doc(db, 'notifications', notif.id), { read: true });
@@ -295,7 +323,7 @@ const HomeScreen = ({ navigation }) => {
         </ScrollView>
       </SafeAreaView>
 
-      <BottomTabs navigation={navigation} activeTab="Home" />
+      <BottomTabs navigation={navigation} activeTab="Home" unreadCount={totalUnread} />
       <NotificationModal 
         visible={notifModalVisible} 
         onClose={() => setNotifModalVisible(false)} 

@@ -9,14 +9,13 @@ import BottomTabs from '../src/components/BottomTabs';
 const ChatListScreen = ({ navigation }) => {
   const [chats, setChats] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [totalUnread, setTotalUnread] = useState(0);
 
   const currentUser = auth.currentUser;
 
   useEffect(() => {
     if (!currentUser) return;
 
-    // Removed orderBy to avoid needing a composite index.
-    // We sort in JavaScript instead — much more reliable.
     const q = query(
       collection(db, 'chats'),
       where('participants', 'array-contains', currentUser.uid)
@@ -24,11 +23,16 @@ const ChatListScreen = ({ navigation }) => {
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const chatList = [];
+      let unreadSum = 0;
+
       snapshot.forEach((doc) => {
-        chatList.push({ id: doc.id, ...doc.data() });
+        const data = doc.data();
+        const myUnread = data.unreadCounts?.[currentUser.uid] || 0;
+        unreadSum += myUnread;
+        chatList.push({ id: doc.id, ...data, myUnread });
       });
 
-      // Sort by updatedAt descending (newest first), handling both Timestamps and strings
+      // Sort by updatedAt descending (newest first)
       chatList.sort((a, b) => {
         const timeA = a.updatedAt?.toDate ? a.updatedAt.toDate().getTime() : (a.updatedAt ? new Date(a.updatedAt).getTime() : 0);
         const timeB = b.updatedAt?.toDate ? b.updatedAt.toDate().getTime() : (b.updatedAt ? new Date(b.updatedAt).getTime() : 0);
@@ -36,6 +40,7 @@ const ChatListScreen = ({ navigation }) => {
       });
 
       setChats(chatList);
+      setTotalUnread(unreadSum);
       setLoading(false);
 
     }, (err) => {
@@ -61,30 +66,50 @@ const ChatListScreen = ({ navigation }) => {
     const otherUid = Object.keys(item.participantNames || {}).find(uid => uid !== currentUser.uid);
     const otherParticipantName = item.participantNames?.[otherUid] || 'User';
     const otherParticipantAvatar = item.participantAvatars?.[otherUid] || 'https://randomuser.me/api/portraits/lego/1.jpg';
+    const hasUnread = item.myUnread > 0;
 
     return (
-      <TouchableOpacity 
-        style={styles.chatCard} 
-        onPress={() => navigation.navigate('Chat', { 
-          chatId: item.id, 
-          otherUser: { 
-            uid: otherUid, 
-            name: otherParticipantName, 
-            avatar: otherParticipantAvatar 
-          } 
+      <TouchableOpacity
+        style={[styles.chatCard, hasUnread && styles.chatCardUnread]}
+        onPress={() => navigation.navigate('Chat', {
+          chatId: item.id,
+          otherUser: {
+            uid: otherUid,
+            name: otherParticipantName,
+            avatar: otherParticipantAvatar
+          }
         })}
       >
-        <Image source={{ uri: otherParticipantAvatar }} style={styles.avatar} />
+        {/* Avatar with online dot */}
+        <View style={styles.avatarContainer}>
+          <Image source={{ uri: otherParticipantAvatar }} style={styles.avatar} />
+        </View>
+
         <View style={styles.chatInfo}>
           <View style={styles.chatHeader}>
-            <Text style={styles.userName}>{otherParticipantName}</Text>
-            <Text style={styles.time}>{formatTime(item.updatedAt)}</Text>
+            <Text style={[styles.userName, hasUnread && styles.userNameUnread]}>
+              {otherParticipantName}
+            </Text>
+            <Text style={[styles.time, hasUnread && styles.timeUnread]}>
+              {formatTime(item.updatedAt)}
+            </Text>
           </View>
-          <Text style={styles.lastMessage} numberOfLines={1}>
-            {item.lastMessage || 'No messages yet'}
-          </Text>
+          <View style={styles.lastMsgRow}>
+            <Text
+              style={[styles.lastMessage, hasUnread && styles.lastMessageUnread]}
+              numberOfLines={1}
+            >
+              {item.lastMessage || 'No messages yet'}
+            </Text>
+            {hasUnread && (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadBadgeText}>
+                  {item.myUnread > 99 ? '99+' : item.myUnread}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
-        <ChevronRight size={18} color="#94a3b8" />
       </TouchableOpacity>
     );
   };
@@ -93,9 +118,12 @@ const ChatListScreen = ({ navigation }) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Messages</Text>
+        {totalUnread > 0 && (
+          <View style={styles.headerBadge}>
+            <Text style={styles.headerBadgeText}>{totalUnread}</Text>
+          </View>
+        )}
       </View>
-
-
 
       {loading ? (
         <View style={styles.loadingContainer}>
@@ -118,37 +146,85 @@ const ChatListScreen = ({ navigation }) => {
         />
       )}
 
-      <BottomTabs navigation={navigation} activeTab="Chat" />
+      <BottomTabs navigation={navigation} activeTab="Chat" unreadCount={totalUnread} />
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
-  header: { padding: 20, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  header: {
+    padding: 20,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#1e293b' },
+  headerBadge: {
+    marginLeft: 10,
+    backgroundColor: '#ef4444',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  headerBadgeText: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
   listContent: { padding: 20, paddingBottom: 100 },
-  chatCard: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    backgroundColor: '#fff', 
-    padding: 15, 
-    borderRadius: 20, 
-    marginBottom: 12, 
+
+  chatCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 15,
+    borderRadius: 20,
+    marginBottom: 12,
     elevation: 1,
     shadowColor: '#000',
     shadowOpacity: 0.05,
     shadowRadius: 5,
-    shadowOffset: { width: 0, height: 2 }
+    shadowOffset: { width: 0, height: 2 },
   },
-  avatar: { width: 55, height: 55, borderRadius: 27.5, marginRight: 15 },
+  chatCardUnread: {
+    backgroundColor: '#eff6ff',
+    borderLeftWidth: 3,
+    borderLeftColor: '#2563eb',
+    elevation: 3,
+  },
+  avatarContainer: { position: 'relative', marginRight: 15 },
+  avatar: { width: 55, height: 55, borderRadius: 27.5 },
   chatInfo: { flex: 1 },
-  chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 },
-  userName: { fontSize: 16, fontWeight: 'bold', color: '#1e293b' },
+  chatHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 5,
+  },
+  userName: { fontSize: 16, fontWeight: '600', color: '#1e293b' },
+  userNameUnread: { fontWeight: 'bold', color: '#1e293b' },
   time: { fontSize: 12, color: '#94a3b8' },
-  lastMessage: { fontSize: 14, color: '#64748b' },
+  timeUnread: { color: '#2563eb', fontWeight: '600' },
+  lastMsgRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  lastMessage: { fontSize: 14, color: '#94a3b8', flex: 1 },
+  lastMessageUnread: { color: '#334155', fontWeight: '600' },
+  unreadBadge: {
+    backgroundColor: '#2563eb',
+    borderRadius: 12,
+    minWidth: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    marginLeft: 8,
+  },
+  unreadBadgeText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
+
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   emptyIconBox: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 20, elevation: 2 },
   emptyTitle: { fontSize: 20, fontWeight: 'bold', color: '#1e293b', marginBottom: 10 },

@@ -223,15 +223,25 @@ const BookingScreen = ({ route, navigation }) => {
 
       // Create a notification for the professional
       if (bookingData.proUserId) {
+        const bodyMsg = `Nouvelle réservation de ${user.displayName || 'un client'} pour ${pro.job || 'votre service'} le ${selectedDate}.`;
         await addDoc(collection(db, 'notifications'), {
           targetUserId: bookingData.proUserId,
           bookingId: bookingDoc.id,
           type: 'booking_request',
-          message: `Nouvelle réservation de ${user.displayName || 'un client'} pour ${pro.job || 'votre service'} le ${selectedDate}.`,
+          message: bodyMsg,
           read: false,
           bookingData: bookingData,
           createdAt: new Date().toISOString()
         });
+        
+        // Trigger Push Notification
+        await require('../src/services/notificationService').default.sendVercelPush(
+          db,
+          bookingData.proUserId,
+          'Nouvelle Réservation',
+          bodyMsg,
+          { type: 'booking_request' }
+        );
       }
 
       Alert.alert("Confirmed", "Booking successful!", [

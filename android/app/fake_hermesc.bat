@@ -1,2 +1,2 @@
 @echo off
-copy /Y %~6 %~5
+node "%~dp0fake_hermesc.js" %*

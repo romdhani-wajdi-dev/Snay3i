@@ -68,6 +68,7 @@ const ProfileScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
   const [myServices, setMyServices] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [totalUnread, setTotalUnread] = useState(0);
 
   // Personal Info State
   const [personalInfoModalVisible, setPersonalInfoModalVisible] = useState(false);
@@ -154,6 +155,21 @@ const ProfileScreen = ({ navigation }) => {
       unsubscribeNotifs();
       unsubscribeUser();
     };
+  }, [currentUser]);
+
+  // Real-time unread message count for badge
+  useEffect(() => {
+    if (!currentUser) return;
+    const chatsQ = query(
+      collection(db, 'chats'),
+      where('participants', 'array-contains', currentUser.uid)
+    );
+    const unsubChats = onSnapshot(chatsQ, (snapshot) => {
+      let sum = 0;
+      snapshot.forEach((doc) => { sum += doc.data().unreadCounts?.[currentUser.uid] || 0; });
+      setTotalUnread(sum);
+    });
+    return unsubChats;
   }, [currentUser]);
   const userName = currentUser?.displayName || 'Guest User';
   const userEmail = currentUser?.email || 'Not logged in';
@@ -318,13 +334,23 @@ const ProfileScreen = ({ navigation }) => {
 
       // 2. Notify client
       if (notif.bookingData?.userId) {
+        const messageBody = `${userName} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`;
         await addDoc(collection(db, 'notifications'), {
           targetUserId: notif.bookingData.userId,
           type: 'booking_response',
-          message: `${userName} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`,
+          message: messageBody,
           read: false,
           createdAt: new Date().toISOString()
         });
+
+        // Trigger Push Notification
+        await require('../src/services/notificationService').default.sendVercelPush(
+          db,
+          notif.bookingData.userId,
+          'Mise à jour de réservation',
+          messageBody,
+          { type: 'booking_response' }
+        );
       }
 
       // 3. Mark current notification as read
@@ -742,7 +768,7 @@ const ProfileScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
-      <BottomTabs navigation={navigation} activeTab="Profile" />
+      <BottomTabs navigation={navigation} activeTab="Profile" unreadCount={totalUnread} />
     </SafeAreaView>
   );
 };

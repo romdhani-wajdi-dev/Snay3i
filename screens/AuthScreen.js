@@ -17,16 +17,8 @@ const AuthScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (user) {
-        // Auto bypass login if already authenticated
-        navigation.replace('Home');
-      }
-    });
-    return unsubscribe;
-  }, []);
-
+  // Note: onAuthStateChanged is now handled in App.tsx for better splash screen integration.
+  
   const handleAuth = async () => {
     if (!email || !password) {
       Alert.alert('Error', 'Please fill in email and password.');
@@ -36,7 +28,7 @@ const AuthScreen = ({ navigation }) => {
     try {
       if (isLogin) {
         await signInWithEmailAndPassword(auth, email, password);
-        // navigation.replace('Home'); // handled by onAuthStateChanged
+        // Navigation handled globally in App.tsx
       } else {
         if (!fullName || !phoneNumber) {
           Alert.alert('Error', 'Please fill out all fields.');
@@ -53,13 +45,13 @@ const AuthScreen = ({ navigation }) => {
             email,
             fullName,
             phoneNumber,
+            online: true,   // Set online on signup
             createdAt: new Date().toISOString()
           });
         } catch (dbError) {
           console.log("Firestore error (likely missing rules), but user was created:", dbError);
         }
-        
-        // navigation.replace('Home'); // handled by onAuthStateChanged
+        // Navigation handled globally in App.tsx
       }
     } catch (error) {
       Alert.alert('Authentication Error', error.message);

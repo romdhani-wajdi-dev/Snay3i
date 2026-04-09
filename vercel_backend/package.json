@@ -1,0 +1,10 @@
+{
+  "name": "snay3i-vercel",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node api/sendPush.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0"
+  }
+}

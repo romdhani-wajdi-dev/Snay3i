@@ -1,0 +1,153 @@
+import notifee, { AndroidImportance } from '@notifee/react-native';
+import NetInfo from '@react-native-community/netinfo';
+import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firestore';
+import messaging from '@react-native-firebase/messaging';
+
+class NotificationService {
+  _reconnectUnsubscribe = null;
+  _wasOffline = false;
+
+  async requestPermission() {
+    await notifee.requestPermission();
+    // Request FCM permission for iOS
+    const authStatus = await messaging().requestPermission();
+    const enabled =
+      authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+      authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+    if (enabled) {
+      console.log('Authorization status:', authStatus);
+    }
+  }
+
+  async createChannel() {
+    await notifee.createChannel({
+      id: 'default',
+      name: 'Default Channel',
+      importance: AndroidImportance.HIGH,
+    });
+
+    // Channel for the foreground service
+    await notifee.createChannel({
+      id: 'service',
+      name: 'Background Service',
+      importance: AndroidImportance.LOW,
+    });
+  }
+
+  async displayNotification(title, body, data = {}) {
+    await notifee.displayNotification({
+      title,
+      body,
+      android: {
+        channelId: 'default',
+        importance: AndroidImportance.HIGH,
+        pressAction: {
+          id: 'default',
+        },
+      },
+      data,
+    });
+  }
+
+  // Call this once after user logs in.
+  // When internet comes back ON after being OFF,
+  // we fetch all unread chats and display notifications.
+  setupReconnectListener(db, currentUser) {
+    // Clean up any previous listener
+    if (this._reconnectUnsubscribe) {
+      this._reconnectUnsubscribe();
+    }
+
+    this._reconnectUnsubscribe = NetInfo.addEventListener(async (state) => {
+      const isNowOnline = state.isConnected && state.isInternetReachable !== false;
+
+      if (this._wasOffline && isNowOnline && currentUser) {
+        // Internet just came back — fetch unread messages and notify
+        try {
+          const q = query(
+            collection(db, 'chats'),
+            where('participants', 'array-contains', currentUser.uid)
+          );
+          const snapshot = await getDocs(q);
+          snapshot.forEach((doc) => {
+            const chat = doc.data();
+            const myUnread = chat.unreadCounts?.[currentUser.uid] || 0;
+            if (myUnread > 0 && chat.lastSenderId && chat.lastSenderId !== currentUser.uid) {
+              const otherUid = Object.keys(chat.participantNames || {}).find(
+                (uid) => uid !== currentUser.uid
+              );
+              const senderName = chat.participantNames?.[otherUid] || 'New Message';
+              const body =
+                myUnread > 1
+                  ? `${myUnread} new messages`
+                  : chat.lastMessage || 'New message';
+              this.displayNotification(senderName, body, { chatId: doc.id });
+            }
+          });
+        } catch (e) {
+          console.log('Reconnect notification error:', e);
+        }
+      }
+
+      this._wasOffline = !isNowOnline;
+    });
+  }
+
+  stopReconnectListener() {
+    if (this._reconnectUnsubscribe) {
+      this._reconnectUnsubscribe();
+      this._reconnectUnsubscribe = null;
+    }
+  }
+
+  async setupFCM(db, currentUser) {
+    if (!currentUser) return;
+    try {
+      if (!messaging().isDeviceRegisteredForRemoteMessages) {
+        await messaging().registerDeviceForRemoteMessages();
+      }
+      const token = await messaging().getToken();
+      
+      // Save token to user profile
+      const userRef = doc(db, 'users', currentUser.uid);
+      await setDoc(userRef, { fcmToken: token }, { merge: true });
+
+      // Refresh token listener
+      messaging().onTokenRefresh(async (newToken) => {
+        await setDoc(userRef, { fcmToken: newToken }, { merge: true });
+      });
+    } catch (e) {
+      console.log('Error setting up FCM:', e);
+    }
+  }
+
+  async sendVercelPush(db, targetUserId, title, body, data = {}) {
+    try {
+      const { getDoc } = require('firebase/firestore');
+      const targetUserDoc = await getDoc(doc(db, 'users', targetUserId));
+      
+      if (targetUserDoc.exists()) {
+        const userData = targetUserDoc.data();
+        const fcmToken = userData.fcmToken;
+        const online = userData.online;
+
+        if (fcmToken && !online) {
+          await fetch('https://snay3i.vercel.app/api/sendPush', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fcmToken: fcmToken,
+              title: title,
+              body: body,
+              data: data
+            })
+          });
+        }
+      }
+    } catch (error) {
+      console.log('Push notification trigger failed', error);
+    }
+  }
+}
+
+export default new NotificationService();

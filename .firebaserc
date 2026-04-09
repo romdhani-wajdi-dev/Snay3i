@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "npx firebase-tools deploy --only functions": "monproject-18f1b"
+  },
+  "targets": {},
+  "etags": {}
+}
