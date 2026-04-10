@@ -84,8 +84,12 @@ const BookingScreen = ({ route, navigation }) => {
     return days;
   }, []);
 
+  const availableHours = useMemo(() => {
+    return Array.from({ length: 11 }, (_, i) => `${(i + 8).toString().padStart(2, '0')}:00`);
+  }, []);
+
   const [selectedDate, setSelectedDate] = useState(dates[0].id);
-  const [selectedSlot, setSelectedSlot] = useState('Afternoon');
+  const [selectedSlot, setSelectedSlot] = useState(availableHours[0]);
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [unavailableDates, setUnavailableDates] = useState([]);
@@ -322,12 +326,15 @@ const BookingScreen = ({ route, navigation }) => {
                   })}
                 </ScrollView>
 
-                <Text style={styles.sectionTitle}>Time Slot</Text>
-                <View style={styles.slotContainer}>
-                  {['Morning', 'Afternoon'].map((slot) => (
-                    <TouchableOpacity key={slot} style={[styles.slotOption, selectedSlot === slot && styles.slotOptionActive]} onPress={() => setSelectedSlot(slot)}>
-                      {selectedSlot === slot ? <CheckCircle2 size={24} color="#3b82f6" /> : <Circle size={24} color="#cbd5e1" />}
-                      <Text style={styles.slotText}>{slot === 'Morning' ? 'Morning (8:00 - 12:00)' : 'Afternoon (14:00 - 18:00)'}</Text>
+                <Text style={styles.sectionTitle}>Time Slot (Hours)</Text>
+                <View style={styles.timeGrid}>
+                  {availableHours.map((time) => (
+                    <TouchableOpacity 
+                      key={time} 
+                      style={[styles.timeChip, selectedSlot === time && styles.timeChipActive]} 
+                      onPress={() => setSelectedSlot(time)}
+                    >
+                      <Text style={[styles.timeChipText, selectedSlot === time && styles.timeChipTextActive]}>{time}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -472,10 +479,11 @@ const styles = StyleSheet.create({
   dateDay: { fontSize: 13, color: '#64748b', fontWeight: 'bold' },
   dateNumber: { fontSize: 24, fontWeight: '900', marginTop: 4 },
   textWhite: { color: '#fff' },
-  slotContainer: { marginBottom: 25 },
-  slotOption: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 18, borderRadius: 16, marginBottom: 12, borderWidth: 1, borderColor: '#f1f5f9', elevation: 1 },
-  slotOptionActive: { borderColor: '#3b82f6', backgroundColor: '#f0f7ff', elevation: 3 },
-  slotText: { marginLeft: 12, fontSize: 15, color: '#475569', fontWeight: '600' },
+  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 25 },
+  timeChip: { paddingVertical: 12, paddingHorizontal: 20, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', minWidth: '30%', alignItems: 'center' },
+  timeChipActive: { backgroundColor: '#3b82f6', borderColor: '#3b82f6' },
+  timeChipText: { fontSize: 16, fontWeight: '700', color: '#475569' },
+  timeChipTextActive: { color: '#fff' },
   inputCard: { backgroundColor: '#fff', borderRadius: 18, padding: 18, minHeight: 120, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
   textInput: { flex: 1, fontSize: 15, textAlignVertical: 'top', color: '#000' },
   photoButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', marginBottom: 30, backgroundColor: '#f8fafc' },

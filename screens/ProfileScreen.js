@@ -28,7 +28,9 @@ import {
   Phone,
   Mail,
   Briefcase,
-  Home
+  Home,
+  Heart,
+  DollarSign
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
@@ -48,7 +50,7 @@ const CATEGORIES = [
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db, storage } from '../src/config/firebase';
 import { signOut, updateProfile } from 'firebase/auth';
-import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 // react-native-image-picker removed — using built-in Alert for image URL input
 
@@ -69,6 +71,9 @@ const ProfileScreen = ({ navigation }) => {
   const [myServices, setMyServices] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [totalUnread, setTotalUnread] = useState(0);
+  const [profilePicture, setProfilePicture] = useState(auth.currentUser?.photoURL || 'https://randomuser.me/api/portraits/men/1.jpg');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [fullscreenImage, setFullscreenImage] = useState(null);
 
   // Personal Info State
   const [personalInfoModalVisible, setPersonalInfoModalVisible] = useState(false);
@@ -77,25 +82,30 @@ const ProfileScreen = ({ navigation }) => {
     phoneNumber: '',
     bio: '',
     location: '',
-    email: ''
+    email: '',
+    favorites: []
   });
   const [initialUserData, setInitialUserData] = useState(null);
   const [savingInfo, setSavingInfo] = useState(false);
+  const [favoritePros, setFavoritePros] = useState([]);
 
   const currentUser = auth.currentUser;
 
+  const [profileStats, setProfileStats] = useState({ rating: 'New', jobs: 0, active: 0 });
+
+  // Auth listener
   useEffect(() => {
     if (!currentUser) return;
+
+    // 1. Services Listener
     const q = query(collection(db, 'professionals'), where('userId', '==', currentUser.uid));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribeServices = onSnapshot(q, (snapshot) => {
       const services = [];
-      snapshot.forEach((doc) => {
-        services.push({ id: doc.id, ...doc.data() });
-      });
+      snapshot.forEach((doc) => services.push({ id: doc.id, ...doc.data() }));
       setMyServices(services);
     });
 
-    // Notification listener
+    // 2. Notification listener
     const notifQuery = query(
       collection(db, 'notifications'),
       where('targetUserId', '==', currentUser.uid),
@@ -103,13 +113,11 @@ const ProfileScreen = ({ navigation }) => {
     );
     const unsubscribeNotifs = onSnapshot(notifQuery, (snapshot) => {
       const notifs = [];
-      snapshot.forEach((doc) => {
-        notifs.push({ id: doc.id, ...doc.data() });
-      });
+      snapshot.forEach((doc) => notifs.push({ id: doc.id, ...doc.data() }));
       setNotifications(notifs);
     });
 
-    // User Profile Listener
+    // 3. User Profile Listener
     const userDocRef = doc(db, 'users', currentUser.uid);
     const unsubscribeUser = onSnapshot(userDocRef, (docSnap) => {
       if (docSnap.exists()) {
@@ -119,43 +127,76 @@ const ProfileScreen = ({ navigation }) => {
           phoneNumber: data.phoneNumber || '',
           bio: data.bio || '',
           location: data.location || '',
-          email: data.email || currentUser.email || ''
+          email: data.email || currentUser.email || '',
+          favorites: data.favorites || []
         };
         setUserData(info);
         if (!initialUserData) setInitialUserData(info);
-      } else {
-        console.log("Profile: User doc missing, initializing fallback...");
-        const info = {
-          fullName: currentUser.displayName || '',
-          phoneNumber: '',
-          bio: '',
-          location: '',
-          email: currentUser.email || ''
-        };
-        setUserData(info);
-        if (!initialUserData) setInitialUserData(info);
+        else setInitialUserData(prev => ({...prev, favorites: info.favorites}));
 
-        // OPTIONAL: Automatically create the user document if it's missing
-        setDoc(userDocRef, {
-          fullName: currentUser.displayName || '',
-          email: currentUser.email || '',
-          uid: currentUser.uid,
-          createdAt: new Date().toISOString()
-        }, { merge: true }).catch(e => console.error("Error auto-creating user doc:", e));
-      }
-    }, (err) => {
-      console.error("Profile: User doc listener error:", err);
-      if (err.code === 'permission-denied') {
-        Alert.alert("Permission Error", "Could not read your profile. Please check Firestore Rules.");
+        // Restore avatar synchronization
+        if (data.avatar) {
+          setProfilePicture(data.avatar);
+        }
+      } else {
+        // Fallback...
       }
     });
 
+    // 4. Dynamic Stats Listener
+    const bookingsQuery = query(
+      collection(db, 'bookings'),
+      where('proUserId', '==', currentUser.uid)
+    );
+    const unsubscribeStats = onSnapshot(bookingsQuery, (snapshot) => {
+      const allBookings = [];
+      snapshot.forEach(d => allBookings.push(d.data()));
+      
+      const completed = allBookings.filter(b => b.status === 'completed').length;
+      const active = allBookings.filter(b => b.status === 'accepted' || b.status === 'pending').length;
+      
+      // Calculate average rating if needed, but for now we'll take it from professionals
+      // If the user has multiple services, we'll average their ratings
+      setProfileStats(prev => ({ ...prev, jobs: completed, active: active }));
+    });
+
     return () => {
-      unsubscribe();
+      unsubscribeServices();
       unsubscribeNotifs();
       unsubscribeUser();
+      unsubscribeStats();
     };
   }, [currentUser]);
+
+  // Update rating based on services
+  useEffect(() => {
+    if (myServices.length > 0) {
+      const ratings = myServices.map(s => parseFloat(s.rating) || 0).filter(r => r > 0);
+      if (ratings.length > 0) {
+        const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length;
+        setProfileStats(prev => ({ ...prev, rating: avg.toFixed(1) }));
+      } else {
+        setProfileStats(prev => ({ ...prev, rating: 'New' }));
+      }
+    }
+  }, [myServices]);
+
+  useEffect(() => {
+    if (!initialUserData || !initialUserData.favorites || initialUserData.favorites.length === 0) {
+      setFavoritePros([]);
+      return;
+    }
+    const fetchFavs = async () => {
+      try {
+        const snap = await getDocs(collection(db, 'professionals'));
+        const allPros = snap.docs.map(d => ({id: d.id, ...d.data()}));
+        setFavoritePros(allPros.filter(p => initialUserData.favorites.includes(p.id)));
+      } catch (err) {
+        console.error("Failed to load favorites", err);
+      }
+    };
+    fetchFavs();
+  }, [initialUserData?.favorites]);
 
   // Real-time unread message count for badge
   useEffect(() => {
@@ -195,18 +236,65 @@ const ProfileScreen = ({ navigation }) => {
     setShowImageInput(false);
   };
 
-  const uploadImage = async (uri) => {
-    if (!uri || uri.startsWith('http')) return uri; // Already a remote URL or empty
-    const response = await fetch(uri);
-    const blob = await response.blob();
+  const handleAvatarPress = () => {
+    Alert.alert(
+      'Profile Photo',
+      'What would you like to do?',
+      [
+        { text: 'View Photo', onPress: () => setFullscreenImage(profilePicture) },
+        { text: 'Change Photo', onPress: handleChangeAvatar },
+        { text: 'Cancel', style: 'cancel' },
+      ]
+    );
+  };
 
-    // Generate a unique filename
-    const filename = `services/${currentUser?.uid}_${Date.now()}.jpg`;
-    const storageRef = ref(storage, filename);
+  const handleChangeAvatar = async () => {
+    const { launchImageLibrary } = require('react-native-image-picker');
+    const result = await launchImageLibrary({
+      mediaType: 'photo',
+      quality: 0.85,         // High quality — was 0.4 (blurry)
+      includeBase64: true,
+      maxWidth: 800,         // Higher resolution — was 400
+      maxHeight: 800,
+    });
 
-    await uploadBytes(storageRef, blob);
-    const downloadUrl = await getDownloadURL(storageRef);
-    return downloadUrl;
+    if (!result.didCancel && result.assets && result.assets.length > 0) {
+      const asset = result.assets[0];
+      if (!asset.base64) {
+        Alert.alert('Upload Error', 'Could not read the image. Please try again.');
+        return;
+      }
+
+      try {
+        setUploadingAvatar(true);
+        // Build a data URI — works everywhere without Firebase Storage
+        const dataUri = `data:${asset.type || 'image/jpeg'};base64,${asset.base64}`;
+
+        // 1. Save to users Firestore doc
+        await setDoc(doc(db, 'users', currentUser.uid), { avatar: dataUri }, { merge: true });
+
+        // 2. Update the `image` field on ALL the user's service listings (HomeScreen reads `image`)
+        const servicesSnap = await getDocs(query(collection(db, 'professionals'), where('userId', '==', currentUser.uid)));
+        const updateServicePromises = servicesSnap.docs.map(d =>
+          updateDoc(doc(db, 'professionals', d.id), { avatar: dataUri, image: dataUri })
+        );
+        await Promise.all(updateServicePromises);
+
+        // 3. Update participantAvatars in all chats involving this user (ChatListScreen reads this)
+        const chatsSnap = await getDocs(query(collection(db, 'chats'), where('participants', 'array-contains', currentUser.uid)));
+        const updateChatPromises = chatsSnap.docs.map(d =>
+          updateDoc(doc(db, 'chats', d.id), { [`participantAvatars.${currentUser.uid}`]: dataUri })
+        );
+        await Promise.all(updateChatPromises);
+
+        setProfilePicture(dataUri);
+        Alert.alert('Success', 'Profile picture updated everywhere!');
+      } catch (err) {
+        Alert.alert('Upload Error', err.message);
+      } finally {
+        setUploadingAvatar(false);
+      }
+    }
   };
 
   const handlePublishService = async () => {
@@ -353,8 +441,17 @@ const ProfileScreen = ({ navigation }) => {
         );
       }
 
-      // 3. Mark current notification as read
-      await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+      // 3. Mark all related notifications as read (Global Sync)
+      const syncQuery = query(
+        collection(db, 'notifications'),
+        where('targetUserId', '==', currentUser.uid),
+        where('bookingId', '==', notif.bookingId),
+        where('read', '==', false)
+      );
+      const syncSnap = await getDocs(syncQuery);
+      for (const d of syncSnap.docs) {
+        await updateDoc(doc(db, 'notifications', d.id), { read: true });
+      }
 
       Alert.alert(
         newStatus === 'accepted' ? "Accepted" : "Rejected",
@@ -417,120 +514,213 @@ const ProfileScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+    <View style={styles.container}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
 
-        {/* HEADER UTILISATEUR */}
-        <View style={styles.header}>
-          <View style={styles.avatarContainer}>
+        {/* VIBRANT HEADER OVERLAY */}
+        <View style={styles.headerBackground}>
+          <SafeAreaView edges={['top']} />
+          <View style={styles.headerContent}>
+            <Text style={styles.headerTitle}>Profile</Text>
+          </View>
+        </View>
+
+        {/* FLOATING PROFILE CARD & STATS */}
+        <View style={styles.profileCard}>
+          <TouchableOpacity
+            style={styles.avatarWrapper}
+            onPress={handleAvatarPress}
+            disabled={uploadingAvatar}
+          >
             <Image
-              source={{ uri: 'https://randomuser.me/api/portraits/men/1.jpg' }}
+              source={{ uri: profilePicture }}
               style={styles.avatar}
             />
-            <TouchableOpacity style={styles.editBadge}>
-              <Settings size={16} color="#fff" />
-            </TouchableOpacity>
-          </View>
+            {uploadingAvatar ? (
+               <View style={[styles.editBadge, { backgroundColor: 'transparent' }]}><ActivityIndicator size="small" color="#3b82f6" /></View>
+            ) : (
+               <View style={styles.editBadge}>
+                 <Settings size={16} color="#fff" />
+               </View>
+            )}
+          </TouchableOpacity>
           <Text style={styles.userName}>{userName}</Text>
           <Text style={styles.userEmail}>{userEmail}</Text>
+
+          {/* Quick Stats Dashboard */}
+          <View style={styles.statsContainer}>
+            <View style={styles.statBox}>
+              <Text style={styles.statValue}>⭐ {profileStats.rating}</Text>
+              <Text style={styles.statLabel}>Rating</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statBox}>
+              <Text style={styles.statValue}>💼 {profileStats.jobs}</Text>
+              <Text style={styles.statLabel}>Completed</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statBox}>
+              <Text style={styles.statValue}>🚀 {profileStats.active}</Text>
+              <Text style={styles.statLabel}>Active</Text>
+            </View>
+          </View>
         </View>
 
         {/* SECTION : AJOUT DE SERVICE */}
         <View style={styles.menuSection}>
           <Text style={styles.menuTitle}>Service Provider</Text>
+          <View style={styles.menuGroup}>
+            {myServices.map((service, index) => (
+              <View key={service.id}>
+                <TouchableOpacity
+                  style={styles.groupedMenuItem}
+                  onPress={() => navigation.navigate('ProfileDetail', { pro: service })}
+                >
+                  <View style={styles.menuLeft}>
+                    <TouchableOpacity onPress={() => setFullscreenImage(service.avatar || service.image || 'https://randomuser.me/api/portraits/men/1.jpg')}>
+                    <Image source={{ uri: service.avatar || service.image || 'https://randomuser.me/api/portraits/men/1.jpg' }} style={styles.serviceImage} />
+                  </TouchableOpacity>
+                    <View style={{ marginLeft: 15, flex: 1 }}>
+                      <Text style={styles.menuText}>{service.name}</Text>
+                      <Text style={styles.serviceJobText}>{service.job}</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteService(service.id, service.job || service.name)}
+                      style={styles.deleteBtn}
+                    >
+                      <Trash2 size={16} color="#ef4444" />
+                    </TouchableOpacity>
+                    <ChevronRight size={20} color="#cbd5e1" />
+                  </View>
+                </TouchableOpacity>
+                <View style={styles.menuDivider} />
+              </View>
+            ))}
 
-          {myServices.map((service) => (
             <TouchableOpacity
-              key={service.id}
-              style={[styles.menuItem, { backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1 }]}
-              onPress={() => navigation.navigate('ProfileDetail', { pro: service })}
+              style={styles.groupedMenuItem}
+              onPress={() => setModalVisible(true)}
             >
               <View style={styles.menuLeft}>
-                <Image source={{ uri: service.image || 'https://randomuser.me/api/portraits/men/1.jpg' }} style={{ width: 45, height: 45, borderRadius: 12 }} />
-                <View style={{ marginLeft: 15, flex: 1 }}>
-                  <Text style={[styles.menuText, { marginLeft: 0 }]}>{service.name}</Text>
-                  <Text style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>{service.job}</Text>
+                <View style={[styles.iconBox, { backgroundColor: '#eff6ff' }]}>
+                  <PlusCircle size={22} color="#3b82f6" />
                 </View>
+                <Text style={[styles.menuText, { color: '#3b82f6', fontWeight: '700' }]}>{myServices.length > 0 ? "Add Another Service" : "Add Your Service"}</Text>
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <TouchableOpacity
-                  onPress={() => handleDeleteService(service.id, service.job || service.name)}
-                  style={styles.deleteBtn}
-                >
-                  <Trash2 size={16} color="#ef4444" />
-                </TouchableOpacity>
-                <ChevronRight size={20} color="#94a3b8" />
-              </View>
+              <ChevronRight size={20} color="#cbd5e1" />
             </TouchableOpacity>
-          ))}
-
-          <TouchableOpacity
-            style={[styles.menuItem, { backgroundColor: '#eff6ff', borderColor: '#3b82f6', borderWidth: 1 }]}
-            onPress={() => setModalVisible(true)}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.iconBox, { backgroundColor: '#3b82f6' }]}>
-                <PlusCircle size={22} color="#fff" />
-              </View>
-              <Text style={[styles.menuText, { color: '#1e40af' }]}>{myServices.length > 0 ? "Add Another Service" : "Add Your Service"}</Text>
-            </View>
-            <ChevronRight size={20} color="#3b82f6" />
-          </TouchableOpacity>
-
+          </View>
         </View>
+
+        {/* YOUR FAVORITES */}
+        {favoritePros.length > 0 && (
+          <View style={[styles.menuSection, { marginBottom: 25 }]}>
+            <View style={styles.menuTitleRow}>
+              <Text style={styles.menuTitle}>Your Favorites</Text>
+              <Heart size={16} color="#ef4444" fill="#ef4444" />
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, paddingHorizontal: 20 }}>
+              {favoritePros.map(fav => (
+                <TouchableOpacity 
+                   key={fav.id} 
+                   style={styles.favoriteCard}
+                   onPress={() => navigation.navigate('ProfileDetail', { pro: fav })}
+                >
+                  <View style={styles.favoriteImageContainer}>
+                     <Image source={{ uri: fav.image || 'https://randomuser.me/api/portraits/lego/1.jpg' }} style={styles.favoriteImage} />
+                     <View style={styles.favoriteHeartBadge}>
+                       <Heart size={10} color="#ef4444" fill="#ef4444" />
+                     </View>
+                  </View>
+                  <Text style={styles.favoriteName} numberOfLines={1}>{fav.name}</Text>
+                  <Text style={styles.favoriteJob} numberOfLines={1}>{fav.job}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         {/* PARAMÈTRES DE COMPTE CLASSIC */}
         <View style={styles.menuSection}>
           <Text style={styles.menuTitle}>Account Settings</Text>
-
-          <TouchableOpacity 
-            style={styles.menuItem} 
-            onPress={() => {
-              setInitialUserData(userData);
-              setPersonalInfoModalVisible(true);
-            }}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.iconBox, { backgroundColor: '#f1f5f9' }]}>
-                <UserIcon size={22} color="#64748b" />
-              </View>
-              <Text style={styles.menuText}>Personal Information</Text>
-            </View>
-            <ChevronRight size={20} color="#94a3b8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.menuItem} onPress={handleShowNotifications}>
-            <View style={styles.menuLeft}>
-              <View style={[styles.iconBox, { backgroundColor: '#fdf2f8' }]}>
-                <Bell size={22} color="#ec4899" />
-                {notifications.length > 0 && <View style={styles.notifBadge} />}
-              </View>
-              <Text style={styles.menuText}>Notifications</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              {notifications.length > 0 && (
-                <View style={styles.activeNotifCount}>
-                  <Text style={styles.activeNotifCountText}>{notifications.length}</Text>
+          <View style={styles.menuGroup}>
+            <TouchableOpacity 
+              style={styles.groupedMenuItem} 
+              onPress={() => {
+                setInitialUserData(userData);
+                setPersonalInfoModalVisible(true);
+              }}
+            >
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#f1f5f9' }]}>
+                  <UserIcon size={22} color="#475569" />
                 </View>
-              )}
-              <ChevronRight size={20} color="#94a3b8" />
-            </View>
-          </TouchableOpacity>
+                <Text style={styles.menuText}>Personal Information</Text>
+              </View>
+              <ChevronRight size={20} color="#cbd5e1" />
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={() => navigation.navigate('ClientBookings')}>
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
+                  <Briefcase size={22} color="#0284c7" />
+                </View>
+                <Text style={styles.menuText}>My Bookings (Client)</Text>
+              </View>
+              <ChevronRight size={20} color="#cbd5e1" />
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={() => navigation.navigate('PaymentHistory')}>
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#f0fdf4' }]}>
+                  <DollarSign size={22} color="#16a34a" />
+                </View>
+                <Text style={styles.menuText}>Payment & History</Text>
+              </View>
+              <ChevronRight size={20} color="#cbd5e1" />
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={handleShowNotifications}>
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#fdf2f8' }]}>
+                  <Bell size={22} color="#ec4899" />
+                  {notifications.length > 0 && <View style={styles.notifBadge} />}
+                </View>
+                <Text style={styles.menuText}>Notifications</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {notifications.length > 0 && (
+                  <View style={styles.activeNotifCount}>
+                    <Text style={styles.activeNotifCountText}>{notifications.length}</Text>
+                  </View>
+                )}
+                <ChevronRight size={20} color="#cbd5e1" />
+              </View>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* DÉCONNEXION */}
         <View style={[styles.menuSection, { marginBottom: 30 }]}>
-          <TouchableOpacity style={styles.menuItem} onPress={handleLogout}>
-            <View style={styles.menuLeft}>
-              <View style={[styles.iconBox, { backgroundColor: '#fef2f2' }]}>
-                <LogOut size={22} color="#ef4444" />
+          <View style={styles.menuGroup}>
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={handleLogout}>
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#fef2f2' }]}>
+                  <LogOut size={22} color="#ef4444" />
+                </View>
+                <Text style={[styles.menuText, { color: '#ef4444', fontWeight: '700' }]}>Logout</Text>
               </View>
-              <Text style={[styles.menuText, { color: '#ef4444' }]}>Logout</Text>
-            </View>
-          </TouchableOpacity>
+            </TouchableOpacity>
+          </View>
         </View>
-
-        <View style={{ height: 110 }} />
 
       </ScrollView>
 
@@ -543,10 +733,11 @@ const ProfileScreen = ({ navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <View style={styles.dragHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>List Your Service</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <X size={24} color="#64748b" />
+              <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
+                <X size={20} color="#64748b" />
               </TouchableOpacity>
             </View>
 
@@ -684,10 +875,11 @@ const ProfileScreen = ({ navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <View style={styles.dragHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Personal Information</Text>
-              <TouchableOpacity onPress={() => setPersonalInfoModalVisible(false)}>
-                <X size={24} color="#64748b" />
+              <TouchableOpacity onPress={() => setPersonalInfoModalVisible(false)} style={styles.closeBtn}>
+                <X size={20} color="#64748b" />
               </TouchableOpacity>
             </View>
 
@@ -768,76 +960,93 @@ const ProfileScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+
       <BottomTabs navigation={navigation} activeTab="Profile" unreadCount={totalUnread} />
-    </SafeAreaView>
+
+      {/* Fullscreen Image Viewer */}
+      <Modal visible={!!fullscreenImage} transparent animationType="fade" onRequestClose={() => setFullscreenImage(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
+          <TouchableOpacity
+            onPress={() => setFullscreenImage(null)}
+            style={{ position: 'absolute', top: 50, right: 20, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, padding: 10, zIndex: 1 }}
+          >
+            <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✕</Text>
+          </TouchableOpacity>
+          {fullscreenImage && (
+            <Image source={{ uri: fullscreenImage }} style={{ width: '95%', height: '75%', borderRadius: 16 }} resizeMode="contain" />
+          )}
+        </View>
+      </Modal>
+    </View>
   );
 };
 
-
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
-  header: { alignItems: 'center', paddingVertical: 40, backgroundColor: '#fff', borderBottomLeftRadius: 30, borderBottomRightRadius: 30, elevation: 2 },
-  avatarContainer: { position: 'relative', marginBottom: 15 },
-  avatar: { width: 110, height: 110, borderRadius: 55, borderWidth: 4, borderColor: '#f1f5f9' },
-  editBadge: { position: 'absolute', bottom: 5, right: 5, backgroundColor: '#3b82f6', padding: 8, borderRadius: 20, borderWidth: 2, borderColor: '#fff' },
-  userName: { fontSize: 24, fontWeight: 'bold', color: '#1e293b' },
-  userEmail: { fontSize: 14, color: '#94a3b8', marginTop: 4 },
-  menuSection: { paddingHorizontal: 25, marginTop: 25 },
-  menuTitle: { fontSize: 12, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: 15, letterSpacing: 1 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', padding: 16, paddingRight: 12, borderRadius: 20, marginBottom: 12, elevation: 1 },
-  menuLeft: { flexDirection: 'row', alignItems: 'center' },
-  iconBox: { width: 45, height: 45, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  menuText: { marginLeft: 15, fontSize: 16, fontWeight: '600', color: '#334155' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 25, maxHeight: '90%' },
+  container: { flex: 1, backgroundColor: '#f1f5f9' },
+  headerBackground: { backgroundColor: '#2563eb', paddingTop: 20, paddingBottom: 60, paddingHorizontal: 20, borderBottomLeftRadius: 40, borderBottomRightRadius: 40 },
+  headerContent: { alignItems: 'center', marginVertical: 10 },
+  headerTitle: { color: '#ffffff', fontSize: 20, fontWeight: '700', letterSpacing: 0.5 },
+  
+  profileCard: { backgroundColor: '#ffffff', marginHorizontal: 20, marginTop: -50, borderRadius: 24, padding: 20, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.05, shadowRadius: 15, elevation: 5 },
+  avatarWrapper: { position: 'relative', marginTop: -45, marginBottom: 15 },
+  avatar: { width: 100, height: 100, borderRadius: 50, borderWidth: 4, borderColor: '#ffffff', backgroundColor: '#f1f5f9' },
+  editBadge: { position: 'absolute', bottom: 2, right: 2, backgroundColor: '#3b82f6', padding: 8, borderRadius: 20, borderWidth: 3, borderColor: '#ffffff' },
+  userName: { fontSize: 22, fontWeight: '800', color: '#1e293b' },
+  userEmail: { fontSize: 14, color: '#64748b', marginTop: 4, fontWeight: '500' },
+  
+  statsContainer: { flexDirection: 'row', marginTop: 25, width: '100%', justifyContent: 'space-between', paddingHorizontal: 15, paddingVertical: 15, backgroundColor: '#f8fafc', borderRadius: 16 },
+  statBox: { alignItems: 'center', flex: 1 },
+  statValue: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
+  statLabel: { fontSize: 13, color: '#64748b', fontWeight: '600' },
+
+  menuSection: { marginTop: 25, paddingHorizontal: 20 },
+  menuTitle: { fontSize: 13, fontWeight: 'bold', color: '#64748b', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 15 },
+  menuTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 15 },
+  menuGroup: { backgroundColor: '#fff', borderRadius: 20, overflow: 'hidden', elevation: 2, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  
+  favoriteCard: { alignItems: 'center', marginRight: 15, width: 85, backgroundColor: '#fff', padding: 10, borderRadius: 20, elevation: 4, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 5, marginBottom: 5 },
+  favoriteImageContainer: { position: 'relative', marginBottom: 8 },
+  favoriteImage: { width: 55, height: 55, borderRadius: 27.5, borderWidth: 2, borderColor: '#eff6ff' },
+  favoriteHeartBadge: { position: 'absolute', bottom: -2, right: -2, backgroundColor: '#fff', borderRadius: 10, padding: 3, elevation: 2 },
+  favoriteName: { fontSize: 12, fontWeight: '800', color: '#1e293b', textAlign: 'center', width: '100%' },
+  favoriteJob: { fontSize: 10, color: '#94a3b8', textAlign: 'center', width: '100%' },
+
+  groupedMenuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, backgroundColor: '#ffffff' },
+  menuDivider: { height: 1, backgroundColor: '#f1f5f9', marginLeft: 65, marginRight: 20 },
+  menuLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  iconBox: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  serviceImage: { width: 44, height: 44, borderRadius: 14 },
+  menuText: { fontSize: 16, fontWeight: '600', color: '#334155', marginLeft: 15 },
+  serviceJobText: { fontSize: 13, color: '#64748b', marginTop: 2 },
+
+  deleteBtn: { backgroundColor: '#fef2f2', width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: 15 },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#ffffff', borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 25, paddingBottom: 40, maxHeight: '92%' },
+  dragHandle: { width: 50, height: 5, backgroundColor: '#cbd5e1', borderRadius: 3, alignSelf: 'center', marginBottom: 20 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#1e293b' },
-  label: { fontSize: 14, fontWeight: '600', color: '#64748b', marginBottom: 8, marginTop: 15 },
-  input: { backgroundColor: '#f8fafc', padding: 15, borderRadius: 12, fontSize: 16, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', color: '#000' },
+  modalTitle: { fontSize: 22, fontWeight: '800', color: '#0f172a' },
+  closeBtn: { backgroundColor: '#f1f5f9', padding: 8, borderRadius: 20 },
+  
+  label: { fontSize: 14, fontWeight: '700', color: '#475569', marginBottom: 8, marginTop: 15 },
+  input: { backgroundColor: '#f8fafc', padding: 16, borderRadius: 16, fontSize: 16, marginBottom: 15, borderWidth: 1, borderColor: '#e2e8f0', color: '#0f172a' },
   inputWithIconContainer: { flexDirection: 'row', alignItems: 'center', position: 'relative' },
-  inputIcon: { position: 'absolute', left: 15, zIndex: 1 },
-  publishBtn: { backgroundColor: '#3b82f6', padding: 18, borderRadius: 15, alignItems: 'center', marginTop: 30, marginBottom: 20 },
-  publishBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  imagePickerBtn: { backgroundColor: '#f1f5f9', borderRadius: 12, height: 120, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed' },
-  imagePickerText: { color: '#64748b', fontSize: 14, fontWeight: '500' },
+  inputIcon: { position: 'absolute', left: 16, zIndex: 1 },
+  publishBtn: { backgroundColor: '#3b82f6', padding: 18, borderRadius: 16, alignItems: 'center', marginTop: 30, marginBottom: 20, shadowColor: '#3b82f6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  publishBtnText: { color: '#ffffff', fontSize: 16, fontWeight: 'bold' },
+  imagePickerBtn: { backgroundColor: '#f8fafc', borderRadius: 16, height: 120, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2, borderColor: '#cbd5e1', borderStyle: 'dashed' },
+  imagePickerText: { color: '#64748b', fontSize: 14, fontWeight: '600' },
   previewImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  notifBadge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#ef4444',
-    borderWidth: 2,
-    borderColor: '#fff'
-  },
-  activeNotifCount: {
-    backgroundColor: '#ef4444',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    marginRight: 8
-  },
-  activeNotifCountText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: 'bold'
-  },
-  bottomTabContainer: { position: 'absolute', bottom: 0, width: '100%', paddingBottom: 25, paddingHorizontal: 20 },
-  bottomTabContent: { flexDirection: 'row', backgroundColor: '#ffffff', height: 75, borderRadius: 30, alignItems: 'center', justifyContent: 'space-around', elevation: 20, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  tabItem: { alignItems: 'center', justifyContent: 'center', width: '33%' },
-  tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 4, color: '#94a3b8' },
-  deleteBtn: {
-    backgroundColor: '#fef2f2',
-    padding: 10,
-    borderRadius: 12,
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: '#fee2e2',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  
+  notifBadge: { position: 'absolute', top: 2, right: 2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#ffffff' },
+  activeNotifCount: { backgroundColor: '#ef4444', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginRight: 10 },
+  activeNotifCountText: { color: '#ffffff', fontSize: 12, fontWeight: 'bold' },
+  
+  categorySelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  categoryDropdown: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 16, marginTop: -10, marginBottom: 15, paddingVertical: 5 },
+  categoryOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15 },
+  categoryOptionSelected: { backgroundColor: '#eff6ff' },
+  categoryOptionText: { fontSize: 16, color: '#334155' },
 });
 
 export default ProfileScreen;

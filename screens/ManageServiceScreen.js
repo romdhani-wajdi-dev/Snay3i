@@ -347,6 +347,14 @@ const ManageServiceScreen = ({ navigation }) => {
         );
       }
 
+      if (newStatus === 'accepted') {
+         await require('../src/services/notificationService').default.scheduleBookingReminder(
+             booking,
+             "Upcoming Booking",
+             `Reminder: You have a booking tomorrow at ${booking.slot}.`
+         );
+      }
+
       // SYNC: Mark all related unread notifications as read
       const syncQuery = query(
         collection(db, 'notifications'),

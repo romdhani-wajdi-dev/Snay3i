@@ -182,7 +182,18 @@ const HomeScreen = ({ navigation }) => {
         );
       }
 
-      await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+      // 3. Mark all related notifications as read (Global Sync)
+      const syncQuery = query(
+        collection(db, 'notifications'),
+        where('targetUserId', '==', auth.currentUser.uid),
+        where('bookingId', '==', notif.bookingId),
+        where('read', '==', false)
+      );
+      const { getDocs } = require('firebase/firestore');
+      const syncSnap = await getDocs(syncQuery);
+      for (const d of syncSnap.docs) {
+        await updateDoc(doc(db, 'notifications', d.id), { read: true });
+      }
 
       Alert.alert(
         newStatus === 'accepted' ? "Accepted" : "Rejected",

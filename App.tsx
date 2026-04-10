@@ -19,6 +19,8 @@ import MapScreen from './screens/MapScreen';
 import ChatListScreen from './screens/ChatListScreen';
 import ChatScreen from './screens/ChatScreen';
 import PaymentScreen from './screens/PaymentScreen';
+import ClientBookingsScreen from './screens/ClientBookingsScreen';
+import PaymentHistoryScreen from './screens/PaymentHistoryScreen';
 
 const Stack = createStackNavigator();
 
@@ -82,6 +84,10 @@ export default function App() {
     const unsubscribeForegroundFCM = messaging().onMessage(async remoteMessage => {
       // Show notification locally when app is OPEN
       if (remoteMessage.notification) {
+        if (remoteMessage.data && remoteMessage.data.chatId && remoteMessage.data.chatId === notificationService.currentActiveChatId) {
+          return;
+        }
+
         notificationService.displayNotification(
           remoteMessage.notification.title,
           remoteMessage.notification.body,
@@ -102,11 +108,16 @@ export default function App() {
       snapshot.docChanges().forEach((change) => {
         if (change.type === 'modified') {
           const chatData = change.doc.data();
+          const chatId = change.doc.id;
+
+          // Skip notification if the user is actively viewing this specific chat
+          if (notificationService.currentActiveChatId === chatId) return;
+
           if (chatData.lastSenderId && chatData.lastSenderId !== user.uid && chatData.lastMessage) {
             const otherUid = Object.keys(chatData.participantNames || {}).find(uid => uid !== user.uid);
             if (otherUid) {
               const senderName = chatData.participantNames[otherUid] || 'New Message';
-              notificationService.displayNotification(senderName, chatData.lastMessage, { chatId: change.doc.id });
+              notificationService.displayNotification(senderName, chatData.lastMessage, { chatId: chatId });
             }
           }
         }
@@ -143,6 +154,8 @@ export default function App() {
               <Stack.Screen name="ChatList" component={ChatListScreen} />
               <Stack.Screen name="Chat" component={ChatScreen} />
               <Stack.Screen name="Payment" component={PaymentScreen} />
+              <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
+              <Stack.Screen name="PaymentHistory" component={PaymentHistoryScreen} />
             </>
           )}
         </Stack.Navigator>

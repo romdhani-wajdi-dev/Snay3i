@@ -54,3 +54,16 @@ Le projet **Snay3i** (Artisans) est une application mobile conçue pour mettre e
 ## 6. Diagramme des Cas d'Utilisation (Conceptuel)
 *   Le **Client** <<étend>> la recherche vers la **Réservation**.
 *   Le **Prestataire** <<gère>> son **Profil** et les **Réservations** reçues.
+
+## 7. Nouvelles Fonctionnalités (Modernisation Phase 2)
+Cette phase a apporté des améliorations majeures en termes d'expérience utilisateur et de robustesse :
+
+*   **Gestion Avancée des Réservations** : Mise en place de plages horaires dynamiques par heure (08:00 - 18:00) offrant plus de flexibilité aux clients.
+*   **Système de Gestion Client** : Nouvel écran "Mes Réservations" permettant aux clients d'annuler ou de reprogrammer leurs demandes directement.
+*   **Synchronisation Globale des Notifications** : Suppression intelligente des badges de notification (cloches) sur tous les écrans dès qu'une réservation est traitée.
+*   **Rappels Automatiques (Notifee)** : Programmation de notifications locales 24 heures avant chaque prestation pour réduire les rendez-vous manqués.
+*   **Dashbord de Statistiques Dynamiques** : Affichage en temps réel du nombre de jobs terminés, des services actifs et du calcul automatique de la note moyenne sur le profil.
+*   **Centre Financier & Historique** : Nouvel écran de suivi des paiements séparant les revenus reçus (en tant que pro) et les dépenses effectuées (en tant que client).
+*   **Système de Favoris Premium** : Interface haut de gamme pour sauvegarder et accéder rapidement à ses prestataires préférés depuis le profil.
+*   **Sécurité & Stabilité Accrues** : Migration vers `XMLHttpRequest` pour des uploads d'images stables sur Android et durcissement des règles de sécurité Firebase (Firestore & Storage).
+

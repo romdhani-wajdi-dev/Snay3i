@@ -1,4 +1,4 @@
-import notifee, { AndroidImportance } from '@notifee/react-native';
+import notifee, { AndroidImportance, TriggerType } from '@notifee/react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firestore';
 import messaging from '@react-native-firebase/messaging';
@@ -6,6 +6,11 @@ import messaging from '@react-native-firebase/messaging';
 class NotificationService {
   _reconnectUnsubscribe = null;
   _wasOffline = false;
+  currentActiveChatId = null;
+
+  setActiveChatId(chatId) {
+    this.currentActiveChatId = chatId;
+  }
 
   async requestPermission() {
     await notifee.requestPermission();
@@ -146,6 +151,48 @@ class NotificationService {
       }
     } catch (error) {
       console.log('Push notification trigger failed', error);
+    }
+  }
+
+  async scheduleBookingReminder(booking, title, body) {
+    try {
+      if (!booking.date || !booking.slot) return;
+      
+      // Parse booking date and time. Assuming slot is like '14:00'
+      const datetimeString = `${booking.date}T${booking.slot.length === 5 ? booking.slot : booking.slot + ':00'}:00`;
+      const bookingTime = new Date(datetimeString).getTime();
+      const now = Date.now();
+      
+      let triggerTime = bookingTime - (24 * 60 * 60 * 1000); // 24 hours before
+      
+      if (triggerTime <= now) {
+         triggerTime = bookingTime - (60 * 60 * 1000); // 1 hour before
+      }
+      
+      if (triggerTime <= now) {
+         console.log("Booking is too soon to schedule a reminder.");
+         return;
+      }
+      
+      const trigger = {
+         type: TriggerType.TIMESTAMP,
+         timestamp: triggerTime,
+      };
+      
+      await notifee.createTriggerNotification(
+         {
+            title: title,
+            body: body,
+            android: {
+              channelId: 'default',
+              importance: AndroidImportance.HIGH,
+            },
+         },
+         trigger
+      );
+      console.log("Successfully scheduled reminder for", new Date(triggerTime).toString());
+    } catch (e) {
+      console.log('Error scheduling trigger notification:', e);
     }
   }
 }

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare } from 'lucide-react-native';
+import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
-import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
 
 const ProfileDetailScreen = ({ route, navigation }) => {
   const { pro } = route.params;
@@ -19,6 +19,35 @@ const ProfileDetailScreen = ({ route, navigation }) => {
   const [ratingInput, setRatingInput] = useState(5);
   const [commentInput, setCommentInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Favorites logic
+  const [isFavorite, setIsFavorite] = useState(false);
+
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    const userRef = doc(db, 'users', auth.currentUser.uid);
+    const unsubUser = onSnapshot(userRef, (snap) => {
+      if (snap.exists()) {
+        const favs = snap.data().favorites || [];
+        setIsFavorite(favs.includes(pro.id));
+      }
+    });
+    return unsubUser;
+  }, [pro.id]);
+
+  const toggleFavorite = async () => {
+    if (!auth.currentUser) return;
+    try {
+      const userRef = doc(db, 'users', auth.currentUser.uid);
+      if (isFavorite) {
+        await updateDoc(userRef, { favorites: arrayRemove(pro.id) });
+      } else {
+        await setDoc(userRef, { favorites: arrayUnion(pro.id) }, { merge: true });
+      }
+    } catch (e) {
+      console.error('Toggle favorite error', e);
+    }
+  };
 
   useEffect(() => {
     // Real-time listener for reviews associated with this professional
@@ -195,7 +224,13 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           <ChevronLeft size={28} color="#1e293b" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Profile</Text>
-        <View style={{ width: 28 }} />
+        {!isOwner ? (
+          <TouchableOpacity onPress={toggleFavorite} style={styles.backButton}>
+            <Heart size={24} color={isFavorite ? "#ef4444" : "#cbd5e1"} fill={isFavorite ? "#ef4444" : "transparent"} />
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 48 }} />
+        )}
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>

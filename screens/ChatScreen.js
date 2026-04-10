@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, increment } from 'firebase/firestore';
 import { ChevronLeft, Send } from 'lucide-react-native';
+import notificationService from '../src/services/notificationService';
 
 const ChatScreen = ({ route, navigation }) => {
   const { chatId, otherUser } = route.params || {};
@@ -40,6 +41,16 @@ const ChatScreen = ({ route, navigation }) => {
     }).catch(() => {});
   }, [chatId]);
 
+  // Set the active chat ID so we don't get push notifications while viewing it
+  useEffect(() => {
+    if (chatId) {
+      notificationService.setActiveChatId(chatId);
+    }
+    return () => {
+      notificationService.setActiveChatId(null);
+    };
+  }, [chatId]);
+
   // Monitor other user's presence
   useEffect(() => {
     if (!otherUser.uid) return;
@@ -48,7 +59,8 @@ const ChatScreen = ({ route, navigation }) => {
         const data = snapshot.data();
         setOtherUserStatus({
           online: data.online || false,
-          lastSeen: data.lastSeen
+          lastSeen: data.lastSeen,
+          avatar: data.avatar || null,
         });
       }
     });
@@ -104,7 +116,7 @@ const ChatScreen = ({ route, navigation }) => {
       });
 
       // 3. Trigger Push Notification via Vercel Backend
-      await require('../src/services/notificationService').default.sendVercelPush(
+      await notificationService.sendVercelPush(
         db,
         otherUser.uid,
         currentUser.displayName || 'Snay3i',
@@ -165,7 +177,12 @@ const ChatScreen = ({ route, navigation }) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <ChevronLeft size={24} color="#1e293b" />
         </TouchableOpacity>
-        <Image source={{ uri: otherUser.avatar }} style={styles.headerAvatar} />
+        <TouchableOpacity onPress={() => navigation.navigate('ProfileDetail', { pro: { ...otherUser, userId: otherUser.uid } })}>
+          <Image
+            source={{ uri: otherUserStatus.avatar || otherUser.avatar || 'https://randomuser.me/api/portraits/men/1.jpg' }}
+            style={styles.headerAvatar}
+          />
+        </TouchableOpacity>
         <View style={styles.headerInfo}>
           <Text style={styles.headerName}>{otherUser.name}</Text>
           <Text style={[styles.headerStatus, !otherUserStatus.online && { color: '#64748b' }]}>
