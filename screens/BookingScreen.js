@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator, PermissionsAndroid, Platform, Modal, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, CheckCircle2, Circle, ChevronLeft, MapPin, Navigation, Image as ImageIcon } from 'lucide-react-native';
@@ -29,8 +29,8 @@ const getLeafletPickerHTML = (lat, lng) => {
         <div id="map"></div>
         <div id="message">Tap anywhere on map to pin</div>
         <script>
-          var initialLat = ${lat || 48.8566};
-          var initialLng = ${lng || 2.3522};
+          var initialLat = ${lat || 35.8};
+          var initialLng = ${lng || 10.18};
           var hasInit = ${!!lat};
           
           var map = L.map('map', { zoomControl: false }).setView([initialLat, initialLng], hasInit ? 14 : 5);
@@ -99,12 +99,18 @@ const BookingScreen = ({ route, navigation }) => {
   const [fetchingLocation, setFetchingLocation] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [imageUri, setImageUri] = useState(null);
+  const isBookingRef = useRef(false);
 
   const handlePickImage = async () => {
     const { launchImageLibrary } = require('react-native-image-picker');
-    const result = await launchImageLibrary({ mediaType: 'photo', quality: 0.5 });
+    const result = await launchImageLibrary({ mediaType: 'photo', quality: 0.4, includeBase64: true, maxWidth: 800, maxHeight: 800 });
     if (!result.didCancel && result.assets && result.assets.length > 0) {
-      setImageUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      if (asset.base64) {
+        setImageUri(`data:${asset.type || 'image/jpeg'};base64,${asset.base64}`);
+      } else {
+        setImageUri(asset.uri);
+      }
     }
   };
 
@@ -187,12 +193,17 @@ const BookingScreen = ({ route, navigation }) => {
   }, [unavailableDates, dates]);
 
   const handleBooking = async (skipLocationCheck = false) => {
+    if (isBookingRef.current) return;
+    isBookingRef.current = true;
+
     if (!description.trim()) {
       Alert.alert("Missing Details", "Please describe your problem.");
+      isBookingRef.current = false;
       return;
     }
     if (!pickedLocation && !skipLocationCheck) { 
        Alert.alert("Missing Location", "Please select a location on the map or use your current GPS location.");
+       isBookingRef.current = false;
        return;
     }
 
@@ -260,6 +271,7 @@ const BookingScreen = ({ route, navigation }) => {
       Alert.alert("Booking Error", errorMsg);
     } finally {
       setLoading(false);
+      isBookingRef.current = false;
     }
   };
 

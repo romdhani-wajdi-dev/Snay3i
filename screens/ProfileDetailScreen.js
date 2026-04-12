@@ -259,8 +259,8 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           </View>
           <View style={[styles.statBox, styles.statBorder]}>
             <MapPin size={24} color="#3b82f6" />
-            <Text style={styles.statValue}>{pro.location || "2km"}</Text>
-            <Text style={styles.statLabel}>Distance</Text>
+            <Text style={styles.statValue}>{pro.city || pro.location || "N/A"}</Text>
+            <Text style={styles.statLabel}>Location</Text>
           </View>
           <View style={styles.statBox}>
             <MessageCircle size={24} color="#3b82f6" />

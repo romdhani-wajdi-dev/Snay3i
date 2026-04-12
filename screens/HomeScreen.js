@@ -44,6 +44,7 @@ const HomeScreen = ({ navigation }) => {
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [isConnected, setIsConnected] = useState(true);
   const [totalUnread, setTotalUnread] = useState(0);
+  const [userRegion, setUserRegion] = useState('');
 
   // Background Animation values
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -119,6 +120,19 @@ const HomeScreen = ({ navigation }) => {
 
     return unsubscribe;
   }, []);
+
+  // Fetch current user's region for filtering
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    const userDocRef = doc(db, 'users', auth.currentUser.uid);
+    const unsubUser = onSnapshot(userDocRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setUserRegion(data.region || '');
+      }
+    });
+    return unsubUser;
+  }, [auth.currentUser]);
 
   useEffect(() => {
     if (!auth.currentUser) return;
@@ -225,7 +239,10 @@ const HomeScreen = ({ navigation }) => {
       (pro.category && typeof pro.category === 'string' &&
         pro.category.toLowerCase() === selectedCategory.toLowerCase());
 
-    return matchesSearch && matchesCategory;
+    // Regional filter: only show pros from same region (skip if user has no region set)
+    const matchesRegion = !userRegion || (pro.region && pro.region === userRegion);
+
+    return matchesSearch && matchesCategory && matchesRegion;
   });
 
   return (
@@ -236,7 +253,7 @@ const HomeScreen = ({ navigation }) => {
         <View style={styles.header}>
           <TouchableOpacity 
             style={styles.iconButton} 
-            onPress={() => navigation.navigate('Map', { allPros: pros })}
+            onPress={() => navigation.navigate('Map', { allPros: filteredPros })}
           >
             <MapPin size={22} color="#2563eb" />
           </TouchableOpacity>
@@ -310,6 +327,12 @@ const HomeScreen = ({ navigation }) => {
                   <View style={styles.proInfo}>
                     <View style={styles.proNameRow}><Text style={styles.proName}>{pro.name}</Text><CheckCircle2 size={16} color="#3b82f6" /></View>
                     <Text style={styles.proJob}>{pro.job}</Text>
+                    {(pro.city || pro.location) ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
+                        <MapPin size={12} color="#94a3b8" />
+                        <Text style={{ fontSize: 12, color: '#94a3b8', marginLeft: 3 }}>{pro.city || pro.location}</Text>
+                      </View>
+                    ) : null}
                   </View>
                   <View style={styles.proRatingColumn}>
                     <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating || "New"}</Text></View>

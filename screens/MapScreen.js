@@ -11,7 +11,8 @@ const getLeafletHTML = (currentLocation, booking, allPros) => {
     lat: p.lat,
     lng: p.lng,
     name: p.name,
-    job: p.job
+    job: p.job,
+    city: p.city || p.location || ''
   })) : [];
 
   return `
@@ -46,7 +47,7 @@ const getLeafletHTML = (currentLocation, booking, allPros) => {
       <body>
         <div id="map"></div>
         <script>
-          var map = L.map('map', { zoomControl: false }).setView([48.8566, 2.3522], 13);
+          var map = L.map('map', { zoomControl: false }).setView([35.8, 10.18], 7);
           
           L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; OpenStreetMap contributors'
@@ -88,7 +89,7 @@ const getLeafletHTML = (currentLocation, booking, allPros) => {
                 iconSize: [20, 20],
                 iconAnchor: [10, 10]
               });
-              L.marker([pro.lat, pro.lng], { icon: proIcon }).addTo(map).bindPopup('Pro: ' + pro.name);
+              L.marker([pro.lat, pro.lng], { icon: proIcon }).addTo(map).bindPopup('<b>' + pro.name + '</b><br/>' + pro.job + (pro.city ? '<br/>' + pro.city : ''));
               markers.push([pro.lat, pro.lng]);
             }
           });

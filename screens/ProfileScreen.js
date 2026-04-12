@@ -34,6 +34,7 @@ import {
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
+import REGIONS from '../src/data/regions';
 
 const CATEGORIES = [
   { label: '🔧 Plumbing', value: 'Plumbing' },
@@ -83,8 +84,12 @@ const ProfileScreen = ({ navigation }) => {
     bio: '',
     location: '',
     email: '',
+    region: '',
+    city: '',
     favorites: []
   });
+  const [showRegionPicker, setShowRegionPicker] = useState(false);
+  const [showCityPicker, setShowCityPicker] = useState(false);
   const [initialUserData, setInitialUserData] = useState(null);
   const [savingInfo, setSavingInfo] = useState(false);
   const [favoritePros, setFavoritePros] = useState([]);
@@ -128,6 +133,8 @@ const ProfileScreen = ({ navigation }) => {
           bio: data.bio || '',
           location: data.location || '',
           email: data.email || currentUser.email || '',
+          region: data.region || '',
+          city: data.city || '',
           favorites: data.favorites || []
         };
         setUserData(info);
@@ -310,7 +317,8 @@ const ProfileScreen = ({ navigation }) => {
     }, 10000);
 
     try {
-      let finalImageUrl = 'https://randomuser.me/api/portraits/men/1.jpg';
+      // Fix #2: Use user's profile picture as default instead of random placeholder
+      let finalImageUrl = profilePicture || 'https://randomuser.me/api/portraits/men/1.jpg';
       if (imageUrl) {
         console.log('Starting image upload...');
         finalImageUrl = await uploadImage(imageUrl);
@@ -342,6 +350,9 @@ const ProfileScreen = ({ navigation }) => {
         category: selectedCategory,
         description: description,
         image: finalImageUrl,
+        avatar: profilePicture || null,
+        region: userData.region || '',
+        city: userData.city || '',
         userId: currentUser?.uid || "anonymous",
         lat: proLocation.lat,
         lng: proLocation.lng,
@@ -491,6 +502,8 @@ const ProfileScreen = ({ navigation }) => {
         bio: userData.bio,
         location: userData.location,
         email: userData.email,
+        region: userData.region,
+        city: userData.city,
         uid: currentUser.uid,
         updatedAt: new Date().toISOString()
       }, { merge: true });
@@ -601,7 +614,12 @@ const ProfileScreen = ({ navigation }) => {
 
             <TouchableOpacity
               style={styles.groupedMenuItem}
-              onPress={() => setModalVisible(true)}
+              onPress={() => {
+                // Auto-fill from user profile data
+                if (!serviceName && userData.fullName) setServiceName(userData.fullName);
+                if (!location && (userData.city || userData.location)) setLocation(userData.city || userData.location);
+                setModalVisible(true);
+              }}
             >
               <View style={styles.menuLeft}>
                 <View style={[styles.iconBox, { backgroundColor: '#eff6ff' }]}>
@@ -920,11 +938,63 @@ const ProfileScreen = ({ navigation }) => {
                 <MapPin size={20} color="#94a3b8" style={styles.inputIcon} />
                 <TextInput
                   style={[styles.input, { flex: 1, paddingLeft: 45 }]}
-                  placeholder="Ex: Paris, France"
+                  placeholder="Ex: Sousse, Tunisia"
                   value={userData.location}
                   onChangeText={(txt) => setUserData({ ...userData, location: txt })}
                 />
               </View>
+
+              <Text style={styles.label}>Region (Governorate)</Text>
+              <TouchableOpacity
+                style={[styles.input, styles.categorySelector]}
+                onPress={() => { setShowRegionPicker(v => !v); setShowCityPicker(false); }}
+              >
+                <Text style={{ color: userData.region ? '#1e293b' : '#94a3b8', fontSize: 16, flex: 1 }}>
+                  {userData.region || 'Select your region...'}
+                </Text>
+                <ChevronDown size={18} color="#94a3b8" />
+              </TouchableOpacity>
+              {showRegionPicker && (
+                <ScrollView style={{ maxHeight: 200, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e2e8f0', marginTop: -10, marginBottom: 15 }} nestedScrollEnabled>
+                  {Object.keys(REGIONS).map(r => (
+                    <TouchableOpacity
+                      key={r}
+                      style={{ padding: 15, backgroundColor: userData.region === r ? '#eff6ff' : 'transparent', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                      onPress={() => { setUserData({ ...userData, region: r, city: '' }); setShowRegionPicker(false); }}
+                    >
+                      <Text style={{ fontSize: 15, color: userData.region === r ? '#2563eb' : '#334155', fontWeight: userData.region === r ? '700' : '400' }}>{r}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              {userData.region !== '' && (
+                <>
+                  <Text style={styles.label}>City / Delegation</Text>
+                  <TouchableOpacity
+                    style={[styles.input, styles.categorySelector]}
+                    onPress={() => { setShowCityPicker(v => !v); setShowRegionPicker(false); }}
+                  >
+                    <Text style={{ color: userData.city ? '#1e293b' : '#94a3b8', fontSize: 16, flex: 1 }}>
+                      {userData.city || 'Select your city...'}
+                    </Text>
+                    <ChevronDown size={18} color="#94a3b8" />
+                  </TouchableOpacity>
+                  {showCityPicker && (
+                    <ScrollView style={{ maxHeight: 200, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e2e8f0', marginTop: -10, marginBottom: 15 }} nestedScrollEnabled>
+                      {(REGIONS[userData.region] || []).map(c => (
+                        <TouchableOpacity
+                          key={c}
+                          style={{ padding: 15, backgroundColor: userData.city === c ? '#eff6ff' : 'transparent', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                          onPress={() => { setUserData({ ...userData, city: c }); setShowCityPicker(false); }}
+                        >
+                          <Text style={{ fontSize: 15, color: userData.city === c ? '#2563eb' : '#334155', fontWeight: userData.city === c ? '700' : '400' }}>{c}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  )}
+                </>
+              )}
 
               <Text style={styles.label}>Bio / Description</Text>
               <TextInput

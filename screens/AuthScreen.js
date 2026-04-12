@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, StatusBar, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { User, Mail, Lock, ArrowRight, Github, Chrome, Phone, Eye, EyeOff } from 'lucide-react-native';
+import { User, Mail, Lock, ArrowRight, Github, Chrome, Phone, Eye, EyeOff, MapPin, ChevronDown, Home } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
+import REGIONS from '../src/data/regions';
 
 const { width } = Dimensions.get('window');
 
@@ -16,6 +17,10 @@ const AuthScreen = ({ navigation }) => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [region, setRegion] = useState('');
+  const [city, setCity] = useState('');
+  const [showRegionPicker, setShowRegionPicker] = useState(false);
+  const [showCityPicker, setShowCityPicker] = useState(false);
 
   // Note: onAuthStateChanged is now handled in App.tsx for better splash screen integration.
   
@@ -35,6 +40,11 @@ const AuthScreen = ({ navigation }) => {
           setLoading(false);
           return;
         }
+        if (!region || !city) {
+          Alert.alert('Error', 'Please select your Region and City.');
+          setLoading(false);
+          return;
+        }
         const userCredential = await createUserWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
         
@@ -45,6 +55,8 @@ const AuthScreen = ({ navigation }) => {
             email,
             fullName,
             phoneNumber,
+            region,
+            city,
             online: true,   // Set online on signup
             createdAt: new Date().toISOString()
           });
@@ -83,6 +95,68 @@ const AuthScreen = ({ navigation }) => {
                     <Phone size={20} color="#94a3b8" />
                     <TextInput placeholder="Phone Number" style={styles.input} placeholderTextColor="#94a3b8" keyboardType="phone-pad" value={phoneNumber} onChangeText={setPhoneNumber} />
                   </View>
+                </>
+              )}
+
+              {!isLogin && (
+                <>
+                  {/* Region Dropdown */}
+                  <TouchableOpacity
+                    style={[styles.inputWrapper, { justifyContent: 'space-between' }]}
+                    onPress={() => { setShowRegionPicker(!showRegionPicker); setShowCityPicker(false); }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                      <MapPin size={20} color="#94a3b8" />
+                      <Text style={[styles.input, { color: region ? '#000' : '#94a3b8' }]}>
+                        {region || 'Select Region (Governorate)'}
+                      </Text>
+                    </View>
+                    <ChevronDown size={18} color="#94a3b8" />
+                  </TouchableOpacity>
+                  {showRegionPicker && (
+                    <ScrollView style={styles.dropdownList} nestedScrollEnabled>
+                      {Object.keys(REGIONS).map(r => (
+                        <TouchableOpacity
+                          key={r}
+                          style={[styles.dropdownItem, region === r && styles.dropdownItemActive]}
+                          onPress={() => { setRegion(r); setCity(''); setShowRegionPicker(false); }}
+                        >
+                          <Text style={[styles.dropdownItemText, region === r && { color: '#2563eb', fontWeight: '700' }]}>{r}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  )}
+
+                  {/* City Dropdown */}
+                  {region !== '' && (
+                    <>
+                      <TouchableOpacity
+                        style={[styles.inputWrapper, { justifyContent: 'space-between' }]}
+                        onPress={() => { setShowCityPicker(!showCityPicker); setShowRegionPicker(false); }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                          <Home size={20} color="#94a3b8" />
+                          <Text style={[styles.input, { color: city ? '#000' : '#94a3b8' }]}>
+                            {city || 'Select City / Delegation'}
+                          </Text>
+                        </View>
+                        <ChevronDown size={18} color="#94a3b8" />
+                      </TouchableOpacity>
+                      {showCityPicker && (
+                        <ScrollView style={styles.dropdownList} nestedScrollEnabled>
+                          {(REGIONS[region] || []).map(c => (
+                            <TouchableOpacity
+                              key={c}
+                              style={[styles.dropdownItem, city === c && styles.dropdownItemActive]}
+                              onPress={() => { setCity(c); setShowCityPicker(false); }}
+                            >
+                              <Text style={[styles.dropdownItemText, city === c && { color: '#2563eb', fontWeight: '700' }]}>{c}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
+                      )}
+                    </>
+                  )}
                 </>
               )}
               <View style={styles.inputWrapper}>
@@ -155,7 +229,11 @@ const styles = StyleSheet.create({
   socialBtn: { backgroundColor: '#fff', padding: 15, borderRadius: 15, borderWidth: 1, borderColor: '#e2e8f0' },
   toggleBtn: { marginTop: 10 },
   toggleText: { color: '#64748b', fontSize: 15 },
-  toggleLink: { color: '#3b82f6', fontWeight: 'bold' }
+  toggleLink: { color: '#3b82f6', fontWeight: 'bold' },
+  dropdownList: { maxHeight: 200, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16, marginTop: -8 },
+  dropdownItem: { paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  dropdownItemActive: { backgroundColor: '#eff6ff' },
+  dropdownItemText: { fontSize: 15, color: '#334155' },
 });
 
 export default AuthScreen;
