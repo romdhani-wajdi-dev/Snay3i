@@ -20,6 +20,13 @@ import messaging from '@react-native-firebase/messaging';
 
 messaging().setBackgroundMessageHandler(async remoteMessage => {
   console.log('Message handled in the background!', remoteMessage);
+  
+  // Data-only messages: title and body are in remoteMessage.data
+  const data = remoteMessage.data || {};
+  const title = data.title || remoteMessage.notification?.title || 'Snay3i';
+  const body = data.body || remoteMessage.notification?.body || 'New notification';
+  
+  await notificationService.displayNotification(title, body, data);
 });
 
 AppRegistry.registerComponent(appName, () => App);

@@ -134,9 +134,9 @@ class NotificationService {
       if (targetUserDoc.exists()) {
         const userData = targetUserDoc.data();
         const fcmToken = userData.fcmToken;
-        const online = userData.online;
 
-        if (fcmToken && !online) {
+        // Always send push — foreground duplicate suppression is handled by currentActiveChatId
+        if (fcmToken) {
           await fetch('https://snay3i.vercel.app/api/sendPush', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

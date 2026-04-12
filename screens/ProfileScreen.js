@@ -53,9 +53,7 @@ import { auth, db, storage } from '../src/config/firebase';
 import { signOut, updateProfile } from 'firebase/auth';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-// react-native-image-picker removed — using built-in Alert for image URL input
-
-const ProfileScreen = ({ navigation }) => {
+const ProfileScreen = ({ navigation, route }) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [serviceName, setServiceName] = useState('');
@@ -68,6 +66,8 @@ const ProfileScreen = ({ navigation }) => {
   const [imageUrl, setImageUrl] = useState('');
   const [imageInputText, setImageInputText] = useState('');
   const [showImageInput, setShowImageInput] = useState(false);
+  const [serviceImages, setServiceImages] = useState([]);
+  const [pinLocation, setPinLocation] = useState(null);
   const [loading, setLoading] = useState(false);
   const [myServices, setMyServices] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -97,6 +97,13 @@ const ProfileScreen = ({ navigation }) => {
   const currentUser = auth.currentUser;
 
   const [profileStats, setProfileStats] = useState({ rating: 'New', jobs: 0, active: 0 });
+
+  // Listen for selectedLocation from MapScreen pin-drop
+  useEffect(() => {
+    if (route?.params?.selectedLocation) {
+      setPinLocation(route.params.selectedLocation);
+    }
+  }, [route?.params?.selectedLocation]);
 
   // Auth listener
   useEffect(() => {
@@ -243,6 +250,40 @@ const ProfileScreen = ({ navigation }) => {
     setShowImageInput(false);
   };
 
+  const handlePickServiceImages = async () => {
+    try {
+      const { launchImageLibrary } = require('react-native-image-picker');
+      const result = await launchImageLibrary({
+        mediaType: 'photo',
+        quality: 0.6,
+        includeBase64: true,
+        maxWidth: 600,
+        maxHeight: 600,
+        selectionLimit: 5,
+      });
+
+      if (!result.didCancel && result.assets && result.assets.length > 0) {
+        const newImages = result.assets
+          .filter(a => a.base64)
+          .map(a => `data:${a.type || 'image/jpeg'};base64,${a.base64}`);
+        setServiceImages(prev => [...prev, ...newImages].slice(0, 5));
+      }
+    } catch (err) {
+      Alert.alert('Error', 'Could not pick images: ' + err.message);
+    }
+  };
+
+  const handleRemoveServiceImage = (index) => {
+    setServiceImages(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleOpenMapPinDrop = () => {
+    navigation.navigate('Map', {
+      mode: 'pinDrop',
+      userRegion: userData.region || '',
+    });
+  };
+
   const handleAvatarPress = () => {
     Alert.alert(
       'Profile Photo',
@@ -317,29 +358,11 @@ const ProfileScreen = ({ navigation }) => {
     }, 10000);
 
     try {
-      // Fix #2: Use user's profile picture as default instead of random placeholder
-      let finalImageUrl = profilePicture || 'https://randomuser.me/api/portraits/men/1.jpg';
-      if (imageUrl) {
-        console.log('Starting image upload...');
-        finalImageUrl = await uploadImage(imageUrl);
-        console.log('Image upload finished.');
-      }
+      // Use user's profile picture as default, or first service image
+      let finalImageUrl = serviceImages.length > 0 ? serviceImages[0] : (profilePicture || 'https://randomuser.me/api/portraits/men/1.jpg');
 
-      // Get current location for professional
-      let proLocation = { lat: 0, lng: 0 };
-      try {
-        const position = await new Promise((resolve, reject) => {
-          if (Platform.OS === 'web') {
-            navigator.geolocation.getCurrentPosition(resolve, reject);
-          } else {
-             // Basic fallback for native if location permission isn't already handled
-             resolve({ coords: { latitude: 0, longitude: 0 } });
-          }
-        });
-        proLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
-      } catch (e) {
-        console.warn("Location capture failed:", e);
-      }
+      // Get location from map pin-drop or fallback
+      let proLocation = pinLocation || { lat: 0, lng: 0 };
 
       const serviceData = {
         name: serviceName,
@@ -350,6 +373,7 @@ const ProfileScreen = ({ navigation }) => {
         category: selectedCategory,
         description: description,
         image: finalImageUrl,
+        serviceImages: serviceImages,
         avatar: profilePicture || null,
         region: userData.region || '',
         city: userData.city || '',
@@ -384,6 +408,8 @@ const ProfileScreen = ({ navigation }) => {
               setImageUrl('');
               setImageInputText('');
               setShowImageInput(false);
+              setServiceImages([]);
+              setPinLocation(null);
             }
           }
         ]
@@ -687,7 +713,7 @@ const ProfileScreen = ({ navigation }) => {
                 <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
                   <Briefcase size={22} color="#0284c7" />
                 </View>
-                <Text style={styles.menuText}>My Bookings (Client)</Text>
+                <Text style={styles.menuText}>Bookings</Text>
               </View>
               <ChevronRight size={20} color="#cbd5e1" />
             </TouchableOpacity>
@@ -819,35 +845,42 @@ const ProfileScreen = ({ navigation }) => {
                 <MapPin size={20} color="#94a3b8" style={styles.inputIcon} />
                 <TextInput
                   style={[styles.input, { flex: 1, paddingLeft: 45 }]}
-                  placeholder="e.g. Paris, France"
+                  placeholder="e.g. Mahdia Ville"
                   value={location}
                   onChangeText={setLocation}
                 />
               </View>
 
-              <Text style={styles.label}>Profile Picture (Optional)</Text>
-              <TouchableOpacity style={styles.imagePickerBtn} onPress={handleImagePick}>
-                {imageUrl ? (
-                  <Image source={{ uri: imageUrl }} style={styles.previewImage} />
-                ) : (
-                  <Text style={styles.imagePickerText}>Tap to enter an image URL</Text>
-                )}
+              {/* Map Pin-Drop Button */}
+              <TouchableOpacity style={styles.mapPickBtn} onPress={handleOpenMapPinDrop}>
+                <MapPin size={18} color="#2563eb" />
+                <Text style={styles.mapPickBtnText}>
+                  {pinLocation
+                    ? `📍 Location set (${pinLocation.lat.toFixed(4)}, ${pinLocation.lng.toFixed(4)})`
+                    : '📍 Choose exact location on Map'}
+                </Text>
               </TouchableOpacity>
-              {showImageInput && (
-                <View style={{ marginTop: 8 }}>
-                  <TextInput
-                    style={[styles.input, { marginBottom: 6 }]}
-                    placeholder="Paste image URL here..."
-                    value={imageInputText}
-                    onChangeText={setImageInputText}
-                    autoCapitalize="none"
-                    keyboardType="url"
-                  />
-                  <TouchableOpacity style={[styles.publishBtn, { marginTop: 0, marginBottom: 8, paddingVertical: 12 }]} onPress={confirmImageUrl}>
-                    <Text style={styles.publishBtnText}>Confirm URL</Text>
+
+              <Text style={styles.label}>Service Photos (up to 5)</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 15 }}>
+                {serviceImages.map((img, idx) => (
+                  <View key={idx} style={styles.serviceImageThumb}>
+                    <Image source={{ uri: img }} style={styles.serviceImageThumbImg} />
+                    <TouchableOpacity
+                      style={styles.serviceImageRemoveBtn}
+                      onPress={() => handleRemoveServiceImage(idx)}
+                    >
+                      <X size={14} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                {serviceImages.length < 5 && (
+                  <TouchableOpacity style={styles.serviceImageAddBtn} onPress={handlePickServiceImages}>
+                    <PlusCircle size={28} color="#3b82f6" />
+                    <Text style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Add Photo</Text>
                   </TouchableOpacity>
-                </View>
-              )}
+                )}
+              </ScrollView>
 
               <Text style={styles.label}>About Your Service</Text>
               <TextInput
@@ -1107,6 +1140,12 @@ const styles = StyleSheet.create({
   imagePickerBtn: { backgroundColor: '#f8fafc', borderRadius: 16, height: 120, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2, borderColor: '#cbd5e1', borderStyle: 'dashed' },
   imagePickerText: { color: '#64748b', fontSize: 14, fontWeight: '600' },
   previewImage: { width: '100%', height: '100%', resizeMode: 'cover' },
+  mapPickBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingVertical: 14, paddingHorizontal: 16, borderRadius: 14, marginBottom: 15, borderWidth: 1, borderColor: '#bfdbfe' },
+  mapPickBtnText: { color: '#2563eb', fontSize: 14, fontWeight: '600', marginLeft: 10 },
+  serviceImageThumb: { width: 80, height: 80, borderRadius: 12, marginRight: 10, position: 'relative', overflow: 'hidden' },
+  serviceImageThumbImg: { width: '100%', height: '100%', borderRadius: 12 },
+  serviceImageRemoveBtn: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 10, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  serviceImageAddBtn: { width: 80, height: 80, borderRadius: 12, borderWidth: 2, borderColor: '#bfdbfe', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' },
   
   notifBadge: { position: 'absolute', top: 2, right: 2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#ffffff' },
   activeNotifCount: { backgroundColor: '#ef4444', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginRight: 10 },

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Dimensions } from 'react-native';
 import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const ProfileDetailScreen = ({ route, navigation }) => {
   const { pro } = route.params;
@@ -22,6 +24,11 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
   // Favorites logic
   const [isFavorite, setIsFavorite] = useState(false);
+
+  // Service photos & reactions
+  const [imageReactions, setImageReactions] = useState({});
+  const [fullscreenImage, setFullscreenImage] = useState(null);
+  const serviceImages = pro.serviceImages || [];
 
   useEffect(() => {
     if (!auth.currentUser) return;
@@ -46,6 +53,44 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       }
     } catch (e) {
       console.error('Toggle favorite error', e);
+    }
+  };
+
+  // Listen for image reactions
+  useEffect(() => {
+    if (!pro.id) return;
+    const proRef = doc(db, 'professionals', pro.id);
+    const unsubReactions = onSnapshot(proRef, (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setImageReactions(data.serviceImageReactions || {});
+      }
+    });
+    return unsubReactions;
+  }, [pro.id]);
+
+  const handleToggleReaction = async (imageIndex) => {
+    if (!auth.currentUser || !pro.id) return;
+    const uid = auth.currentUser.uid;
+    const key = `serviceImageReactions.${imageIndex}`;
+    const currentReaction = imageReactions[imageIndex] || { count: 0, users: [] };
+    const hasLiked = currentReaction.users?.includes(uid);
+
+    try {
+      const proRef = doc(db, 'professionals', pro.id);
+      if (hasLiked) {
+        await updateDoc(proRef, {
+          [`${key}.count`]: Math.max(0, (currentReaction.count || 1) - 1),
+          [`${key}.users`]: arrayRemove(uid),
+        });
+      } else {
+        await updateDoc(proRef, {
+          [`${key}.count`]: (currentReaction.count || 0) + 1,
+          [`${key}.users`]: arrayUnion(uid),
+        });
+      }
+    } catch (e) {
+      console.error('Reaction toggle error:', e);
     }
   };
 
@@ -276,6 +321,41 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           </Text>
         </View>
 
+        {/* Service Photos Gallery with Reactions */}
+        {serviceImages.length > 0 && (
+          <View style={[styles.section, { marginTop: 30 }]}>
+            <Text style={styles.sectionTitle}>Service Photos ({serviceImages.length})</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+              {serviceImages.map((img, idx) => {
+                const reaction = imageReactions[idx] || { count: 0, users: [] };
+                const hasLiked = auth.currentUser && reaction.users?.includes(auth.currentUser.uid);
+                return (
+                  <View key={idx} style={styles.galleryCard}>
+                    <TouchableOpacity onPress={() => setFullscreenImage(img)} activeOpacity={0.9}>
+                      <Image source={{ uri: img }} style={styles.galleryImage} />
+                    </TouchableOpacity>
+                    <View style={styles.galleryReactionRow}>
+                      <TouchableOpacity
+                        style={styles.galleryHeartBtn}
+                        onPress={() => handleToggleReaction(idx)}
+                      >
+                        <Heart
+                          size={20}
+                          color={hasLiked ? '#ef4444' : '#94a3b8'}
+                          fill={hasLiked ? '#ef4444' : 'transparent'}
+                        />
+                      </TouchableOpacity>
+                      <Text style={[styles.galleryReactionCount, hasLiked && { color: '#ef4444' }]}>
+                        {reaction.count || 0} {reaction.count === 1 ? 'like' : 'likes'}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
         {/* Dynamic Reviews Section */}
         <View style={[styles.section, { marginTop: 40 }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
@@ -369,6 +449,21 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           </KeyboardAvoidingView>
         </View>
       </Modal>
+
+      {/* Fullscreen Image Viewer */}
+      <Modal visible={!!fullscreenImage} transparent animationType="fade" onRequestClose={() => setFullscreenImage(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
+          <TouchableOpacity
+            onPress={() => setFullscreenImage(null)}
+            style={{ position: 'absolute', top: 50, right: 20, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, padding: 10, zIndex: 1 }}
+          >
+            <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✕</Text>
+          </TouchableOpacity>
+          {fullscreenImage && (
+            <Image source={{ uri: fullscreenImage }} style={{ width: '95%', height: '75%', borderRadius: 16 }} resizeMode="contain" />
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -418,6 +513,40 @@ const styles = StyleSheet.create({
   reviewInput: { backgroundColor: '#f8fafc', borderRadius: 15, padding: 15, height: 120, fontSize: 16, color: '#000', textAlignVertical: 'top', borderWidth: 1, borderColor: '#e2e8f0' },
   submitReviewBtn: { backgroundColor: '#3b82f6', padding: 18, borderRadius: 16, alignItems: 'center', marginTop: 25, marginBottom: 10 },
   submitReviewText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+
+  // Gallery styles
+  galleryCard: {
+    width: SCREEN_WIDTH * 0.6,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    overflow: 'hidden',
+  },
+  galleryImage: {
+    width: '100%',
+    height: 180,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
+  galleryReactionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  galleryHeartBtn: {
+    padding: 4,
+    marginRight: 6,
+  },
+  galleryReactionCount: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '600',
+  },
 
   footer: { position: 'absolute', bottom: 0, width: '100%', padding: 25, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, elevation: 20, shadowColor: '#000', shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.1, shadowRadius: 10 },
   priceLabel: { fontSize: 12, color: '#64748b', fontWeight: 'bold' },

@@ -80,20 +80,20 @@ export default function App() {
     notificationService.createChannel();
     notificationService.setupFCM(db, user);
 
-    // Foreground Notifications Logic
+    // Foreground Notifications Logic — supports data-only messages
     const unsubscribeForegroundFCM = messaging().onMessage(async remoteMessage => {
-      // Show notification locally when app is OPEN
-      if (remoteMessage.notification) {
-        if (remoteMessage.data && remoteMessage.data.chatId && remoteMessage.data.chatId === notificationService.currentActiveChatId) {
-          return;
-        }
+      const data = remoteMessage.data || {};
+      const title = data.title || remoteMessage.notification?.title;
+      const body = data.body || remoteMessage.notification?.body;
 
-        notificationService.displayNotification(
-          remoteMessage.notification.title,
-          remoteMessage.notification.body,
-          remoteMessage.data
-        );
+      if (!title) return;
+
+      // Skip notification if the user is actively viewing this chat
+      if (data.chatId && data.chatId === notificationService.currentActiveChatId) {
+        return;
       }
+
+      notificationService.displayNotification(title, body, data);
     });
 
     const q = query(

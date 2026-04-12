@@ -41,17 +41,24 @@ export default async function handler(req, res) {
   }
 
   try {
+    // Use DATA-ONLY messages (no 'notification' key) so Android delivers
+    // them to the background handler even when the app is killed.
+    // The app's index.js background handler will display the notification via Notifee.
     const payload = {
       token: fcmToken,
-      notification: {
-        title: title,
-        body: body || ""
+      data: {
+        title: title || '',
+        body: body || '',
+        ...(data || {}),
       },
-      data: data || {}
+      android: {
+        priority: 'high',
+        ttl: 86400000, // 24 hours
+      },
     };
 
     const response = await admin.messaging().send(payload);
-    console.log("Successfully sent message:", response);
+    console.log("Successfully sent data message:", response);
     
     return res.status(200).json({ success: true, messageId: response });
   } catch (error) {

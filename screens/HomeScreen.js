@@ -253,7 +253,7 @@ const HomeScreen = ({ navigation }) => {
         <View style={styles.header}>
           <TouchableOpacity 
             style={styles.iconButton} 
-            onPress={() => navigation.navigate('Map', { allPros: filteredPros })}
+            onPress={() => navigation.navigate('Map', { allPros: filteredPros, mode: 'discovery', selectedCategory, searchQuery })}
           >
             <MapPin size={22} color="#2563eb" />
           </TouchableOpacity>
