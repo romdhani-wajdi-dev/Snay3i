@@ -172,7 +172,7 @@ const getLeafletHTML = (mode, currentLocation, booking, allPros, droppedPin, reg
             var popupHtml = '<div class="pro-popup">'
               + '<div class="name">' + pro.name + '</div>'
               + '<div class="job">' + pro.job + '</div>'
-              + '<div class="meta"><span class="rating">★ ' + pro.rating + '</span> · <span class="price">' + (pro.price ? pro.price + '€/h' : 'Quote') + '</span></div>'
+              + '<div class="meta"><span class="rating">★ ' + pro.rating + '</span> · <span class="price">' + (pro.price ? pro.price + ' DT/h' : 'Quote') + '</span></div>'
               + (pro.city ? '<div class="meta">📍 ' + pro.city + '</div>' : '')
               + '<button class="view-btn" onclick="window.ReactNativeWebView.postMessage(JSON.stringify({type:\\'viewPro\\', id:\\'' + pro.id + '\\'}))" >View Profile</button>'
               + '</div>';
@@ -353,10 +353,17 @@ const MapScreen = ({ route, navigation }) => {
       return;
     }
 
-    // Navigate back with selected location
-    navigation.navigate('UserProfile', {
-      selectedLocation: { lat: droppedPin.lat, lng: droppedPin.lng },
-    });
+    if (onSelectLocation) {
+      onSelectLocation({ lat: droppedPin.lat, lng: droppedPin.lng });
+      navigation.goBack();
+    } else {
+      // Navigate back with selected location using merge to prevent unmounting previous state
+      navigation.navigate({
+        name: 'UserProfile',
+        params: { selectedLocation: { lat: droppedPin.lat, lng: droppedPin.lng } },
+        merge: true,
+      });
+    }
   };
 
   const getTitle = () => {

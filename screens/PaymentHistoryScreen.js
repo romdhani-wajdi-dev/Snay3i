@@ -67,7 +67,7 @@ const PaymentHistoryScreen = ({ navigation }) => {
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={[styles.transactionAmount, { color: isIncome ? '#16a34a' : '#ef4444' }]}>
-            {isIncome ? '+' : '-'}{item.price}€
+            {isIncome ? '+' : '-'}{item.price} DT
           </Text>
           <Text style={styles.transactionStatus}>Completed</Text>
         </View>
@@ -92,7 +92,7 @@ const PaymentHistoryScreen = ({ navigation }) => {
       <View style={styles.summaryContainer}>
         <View style={styles.summaryBox}>
           <Text style={styles.summaryLabel}>Total Income</Text>
-          <Text style={[styles.summaryValue, { color: '#16a34a' }]}>{totalIncome.toFixed(2)}€</Text>
+          <Text style={[styles.summaryValue, { color: '#16a34a' }]}>{totalIncome.toFixed(2)} DT</Text>
           <View style={styles.summaryBadge}>
             <TrendingUp size={12} color="#16a34a" />
             <Text style={styles.summaryBadgeText}>Received</Text>
@@ -100,7 +100,7 @@ const PaymentHistoryScreen = ({ navigation }) => {
         </View>
         <View style={styles.summaryBox}>
           <Text style={styles.summaryLabel}>Total Spent</Text>
-          <Text style={[styles.summaryValue, { color: '#ef4444' }]}>{totalExpenses.toFixed(2)}€</Text>
+          <Text style={[styles.summaryValue, { color: '#ef4444' }]}>{totalExpenses.toFixed(2)} DT</Text>
           <View style={[styles.summaryBadge, { backgroundColor: '#fef2f2' }]}>
             <TrendingDown size={12} color="#ef4444" />
             <Text style={[styles.summaryBadgeText, { color: '#ef4444' }]}>Sent</Text>

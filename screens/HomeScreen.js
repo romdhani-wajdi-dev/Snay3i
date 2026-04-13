@@ -7,6 +7,8 @@ import { collection, onSnapshot, query, where, doc, updateDoc, addDoc } from 'fi
 import NotificationModal from '../src/components/NotificationModal';
 import NetInfo from '@react-native-community/netinfo';
 import BottomTabs from '../src/components/BottomTabs';
+import { AppContext } from '../src/context/AppContext';
+import { useContext } from 'react';
 
 
 const CATEGORIES = [
@@ -35,6 +37,7 @@ const AnimatedTouchable = ({ children, style, onPress }) => {
 };
 
 const HomeScreen = ({ navigation }) => {
+  const { t } = useContext(AppContext);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [pros, setPros] = useState([]);
@@ -245,6 +248,23 @@ const HomeScreen = ({ navigation }) => {
     return matchesSearch && matchesCategory && matchesRegion;
   });
 
+  const getTranslatedCategory = (val) => {
+    switch (val) {
+      case 'All': return t('All', 'Tout', 'الكل');
+      case 'Plumbing': return t('Plumbing', 'Plomberie', 'سباكة');
+      case 'Electrical': return t('Electrical', 'Électricité', 'كهرباء');
+      case 'Handyman': return t('Handyman', 'Bricoleur', 'عامل يدوي');
+      case 'Cleaning': return t('Cleaning', 'Nettoyage', 'تنظيف');
+      case 'Gardening': return t('Gardening', 'Jardinage', 'بستنة');
+      case 'IT Support': return t('IT Support', 'Informatique', 'دعم تقني');
+      case 'Carpentry': return t('Carpentry', 'Menuiserie', 'نجارة');
+      case 'Painting': return t('Painting', 'Peinture', 'صباغة');
+      case 'Moving': return t('Moving', 'Déménagement', 'نقل');
+      case 'Tutoring': return t('Tutoring', 'Soutien', 'تدريس');
+      default: return val;
+    }
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
       <Animated.View style={[styles.circleDecorator1, { transform: [{ translateY: floatAnim }] }]} />
@@ -284,11 +304,11 @@ const HomeScreen = ({ navigation }) => {
 
           <View style={styles.searchBar}>
             <Search size={20} color="#94a3b8" />
-            <TextInput placeholder="Search for a service..." style={styles.searchInput} value={searchQuery} onChangeText={setSearchQuery} />
+            <TextInput placeholder={t('Search for a service...', 'Rechercher un service...', 'البحث عن خدمة...')} style={styles.searchInput} value={searchQuery} onChangeText={setSearchQuery} />
             {searchQuery !== '' && <TouchableOpacity onPress={() => setSearchQuery('')}><X size={18} color="#94a3b8" /></TouchableOpacity>}
           </View>
 
-          <Text style={styles.sectionTitle}>Explore Categories</Text>
+          <Text style={styles.sectionTitle}>{t('Explore Categories', 'Explorer les catégories', 'استكشاف الفئات')}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -309,13 +329,13 @@ const HomeScreen = ({ navigation }) => {
                   styles.categoryLabel,
                   selectedCategory === cat.value && styles.categoryLabelActive
                 ]}>
-                  {cat.label}
+                  {getTranslatedCategory(cat.value)}
                 </Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
 
-          <Text style={styles.sectionTitle}>{searchQuery ? `Results for "${searchQuery}"` : "Nearby Pros"}</Text>
+          <Text style={styles.sectionTitle}>{searchQuery ? (t('Results for', 'Résultats pour', 'نتائج البحت') + ` "${searchQuery}"`) : t('Nearby Pros', 'Professionnels à proximité', 'المحترفون القريبون')}</Text>
 
           {loading ? (
             <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 20 }} />
@@ -335,8 +355,8 @@ const HomeScreen = ({ navigation }) => {
                     ) : null}
                   </View>
                   <View style={styles.proRatingColumn}>
-                    <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating || "New"}</Text></View>
-                    <Text style={styles.priceText}>{pro.price ? `${pro.price}€/h` : "Quote"}</Text>
+                    <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating || t("New", "Nouv", "جديد")}</Text></View>
+                    <Text style={styles.priceText}>{pro.price ? `${pro.price} DT/h` : t("Quote", "Devis", "ديفيس")}</Text>
                   </View>
                 </View>
               </AnimatedTouchable>
@@ -344,12 +364,12 @@ const HomeScreen = ({ navigation }) => {
           ) : (
             <View style={styles.emptyContainer}>
               <Sparkles size={48} color="#94a3b8" style={{ marginBottom: 15, opacity: 0.5 }} />
-              <Text style={styles.emptyText}>No services found matching your criteria.</Text>
+              <Text style={styles.emptyText}>{t('No services found matching your criteria.', 'Aucun service correspondant à vos critères.', 'لم يتم العثور على خدمات مطابقة.')}</Text>
               <TouchableOpacity
                 style={styles.resetFilterBtn}
                 onPress={() => { setSearchQuery(''); setSelectedCategory('All'); }}
               >
-                <Text style={styles.resetFilterText}>Clear All Filters</Text>
+                <Text style={styles.resetFilterText}>{t('Clear All Filters', 'Effacer les filtres', 'مسح التصفية')}</Text>
               </TouchableOpacity>
             </View>
           )}

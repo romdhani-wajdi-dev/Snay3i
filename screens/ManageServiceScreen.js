@@ -50,10 +50,13 @@ import {
 } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
+import { AppContext } from '../src/context/AppContext';
+import { useContext } from 'react';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const ManageServiceScreen = ({ navigation }) => {
+  const { t } = useContext(AppContext);
   const [user, setUser] = useState(auth.currentUser);
   const [bookings, setBookings] = useState([]);
   const [myServices, setMyServices] = useState([]);
@@ -484,7 +487,7 @@ const ManageServiceScreen = ({ navigation }) => {
       {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#3b82f6" />
-          <Text style={styles.loadingText}>Loading your dashboard...</Text>
+          <Text style={styles.loadingText}>{t('Loading your dashboard...', 'Chargement de votre tableau de bord...', 'جاري تحميل لوحة التحكم الخاصة بك...')}</Text>
         </View>
       ) : (
         <>
@@ -494,8 +497,8 @@ const ManageServiceScreen = ({ navigation }) => {
               <ChevronLeft size={28} color="#1e293b" />
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>Dashboard</Text>
-              <Text style={styles.headerGreeting}>Welcome back, {userName.split(' ')[0]}! 👋</Text>
+              <Text style={styles.headerTitle}>{t('Dashboard', 'Tableau de bord', 'لوحة القيادة')}</Text>
+              <Text style={styles.headerGreeting}>{t('Welcome back', 'Bon retour', 'أهلاً بعودتك')}, {userName.split(' ')[0]}! 👋</Text>
             </View>
             <TouchableOpacity style={styles.headerNotifBtn} onPress={() => setNotifModalVisible(true)}>
               <Bell size={24} color="#2563eb" />
@@ -529,7 +532,7 @@ const ManageServiceScreen = ({ navigation }) => {
             <View style={[styles.statIcon, { backgroundColor: '#22c55e' }]}>
               <DollarSign size={20} color="#fff" />
             </View>
-            <Text style={styles.statValue}>{totalEarned}€</Text>
+            <Text style={styles.statValue}>{totalEarned} DT</Text>
             <Text style={styles.statLabel}>Total Earned</Text>
           </View>
 
@@ -560,7 +563,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
         {/* ═══════ EARNINGS OVERVIEW ═══════ */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>💰 Earnings Overview</Text>
+          <Text style={styles.sectionTitle}>💰 {t('Earnings Overview', 'Aperçu des gains', 'نظرة عامة على الأرباح')}</Text>
           <View style={styles.earningsCard}>
             {/* Period Tabs */}
             <View style={styles.periodTabs}>
@@ -579,7 +582,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
             {/* Amount */}
             <View style={styles.earningsAmountRow}>
-              <Text style={styles.earningsAmount}>{currentEarnings.amount}€</Text>
+              <Text style={styles.earningsAmount}>{currentEarnings.amount} DT</Text>
               <View style={[
                 styles.changeBadge,
                 { backgroundColor: earningsChange >= 0 ? '#dcfce7' : '#fef2f2' }
@@ -620,7 +623,7 @@ const ManageServiceScreen = ({ navigation }) => {
         {/* ═══════ TODAY'S BOOKINGS ═══════ */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>📋 Today's Reservations</Text>
+            <Text style={styles.sectionTitle}>📋 {t("Today's Reservations", "Réservations du jour", "حجوزات اليوم")}</Text>
             <View style={styles.countBadge}>
               <Text style={styles.countBadgeText}>{todayBookings.length}</Text>
             </View>
@@ -654,7 +657,7 @@ const ManageServiceScreen = ({ navigation }) => {
                     </View>
                     <View style={styles.bookingDetail}>
                       <DollarSign size={14} color="#64748b" />
-                      <Text style={styles.bookingDetailText}>{booking.price}€</Text>
+                      <Text style={styles.bookingDetailText}>{booking.price} DT</Text>
                     </View>
                   </View>
 
@@ -719,7 +722,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
         {/* ═══════ CALENDAR DATE PICKER ═══════ */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📅 Browse by Date</Text>
+          <Text style={styles.sectionTitle}>📅 {t('Browse by Date', 'Parcourir par Date', 'تصفح حسب التاريخ')}</Text>
 
           <ScrollView
             horizontal
@@ -767,10 +770,10 @@ const ManageServiceScreen = ({ navigation }) => {
           <View style={styles.selectedDateHeader}>
             <View>
               <Text style={styles.selectedDateTitle}>
-                {selectedDate === todayStr ? "Today's" : selectedDate} Bookings
+                {selectedDate === todayStr ? t("Today's", "Aujourd'hui", "اليوم") : selectedDate} {t("Bookings", "Réservations", "الحجوزات")}
               </Text>
               <Text style={styles.selectedDateCount}>
-                {selectedDateBookings.length} booking{selectedDateBookings.length !== 1 ? 's' : ''}
+                {selectedDateBookings.length} {t("booking", "réservation", "حجز")}{selectedDateBookings.length !== 1 ? 's' : ''}
               </Text>
             </View>
             <View style={{flexDirection: 'row'}}>
@@ -819,7 +822,7 @@ const ManageServiceScreen = ({ navigation }) => {
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
                       <Clock size={12} color="#94a3b8" />
                       <Text style={[styles.bookingDetailText, { marginLeft: 4 }]}>{booking.slot}</Text>
-                      <Text style={[styles.bookingDetailText, { marginLeft: 12 }]}>{booking.price}€</Text>
+                      <Text style={[styles.bookingDetailText, { marginLeft: 12 }]}>{booking.price} DT</Text>
                     </View>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
@@ -858,11 +861,11 @@ const ManageServiceScreen = ({ navigation }) => {
                   }]} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.serviceName}>{svc.job || svc.name}</Text>
-                    <Text style={styles.serviceCategory}>{svc.category} · {svc.price}€/h</Text>
+                    <Text style={styles.serviceCategory}>{svc.category} · {svc.price} DT/h</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={styles.serviceBookingCount}>{svcBookings.length} bookings</Text>
-                    <Text style={styles.serviceEarned}>{svcEarned}€ earned</Text>
+                    <Text style={styles.serviceEarned}>{svcEarned} DT earned</Text>
                   </View>
                 </View>
               );

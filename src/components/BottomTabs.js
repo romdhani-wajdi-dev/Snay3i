@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Home, Briefcase, MessageSquare, User } from 'lucide-react-native';
+import { AppContext } from '../context/AppContext';
 
 const BottomTabs = ({ navigation, activeTab, unreadCount = 0 }) => {
+  const { t } = useContext(AppContext);
   return (
     <View style={styles.bottomTabContainer}>
       <View style={styles.bottomTabContent}>
@@ -11,7 +13,7 @@ const BottomTabs = ({ navigation, activeTab, unreadCount = 0 }) => {
           onPress={() => navigation.navigate('Home')}
         >
           <Home size={24} color={activeTab === 'Home' ? '#2563eb' : '#94a3b8'} />
-          <Text style={[styles.tabLabel, { color: activeTab === 'Home' ? '#2563eb' : '#94a3b8' }]}>Home</Text>
+          <Text style={[styles.tabLabel, { color: activeTab === 'Home' ? '#2563eb' : '#94a3b8' }]}>{t('Home', 'Accueil', 'الرئيسية')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -19,7 +21,7 @@ const BottomTabs = ({ navigation, activeTab, unreadCount = 0 }) => {
           onPress={() => navigation.navigate('ManageService')}
         >
           <Briefcase size={24} color={activeTab === 'Manage' ? '#2563eb' : '#94a3b8'} />
-          <Text style={[styles.tabLabel, { color: activeTab === 'Manage' ? '#2563eb' : '#94a3b8' }]}>Manage</Text>
+          <Text style={[styles.tabLabel, { color: activeTab === 'Manage' ? '#2563eb' : '#94a3b8' }]}>{t('Manage', 'Gérer', 'إدارة')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -36,7 +38,7 @@ const BottomTabs = ({ navigation, activeTab, unreadCount = 0 }) => {
               </View>
             )}
           </View>
-          <Text style={[styles.tabLabel, { color: activeTab === 'Chat' ? '#2563eb' : '#94a3b8' }]}>Chat</Text>
+          <Text style={[styles.tabLabel, { color: activeTab === 'Chat' ? '#2563eb' : '#94a3b8' }]}>{t('Chat', 'Discuter', 'دردشة')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -44,7 +46,7 @@ const BottomTabs = ({ navigation, activeTab, unreadCount = 0 }) => {
           onPress={() => navigation.navigate('UserProfile')}
         >
           <User size={24} color={activeTab === 'Profile' ? '#2563eb' : '#94a3b8'} />
-          <Text style={[styles.tabLabel, { color: activeTab === 'Profile' ? '#2563eb' : '#94a3b8' }]}>Profile</Text>
+          <Text style={[styles.tabLabel, { color: activeTab === 'Profile' ? '#2563eb' : '#94a3b8' }]}>{t('Profile', 'Profil', 'حسابي')}</Text>
         </TouchableOpacity>
       </View>
     </View>

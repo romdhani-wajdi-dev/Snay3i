@@ -221,7 +221,7 @@ const ClientBookingsScreen = ({ navigation }) => {
         </View>
         <View style={styles.detailRow}>
           <DollarSign size={15} color="#64748b" />
-          <Text style={styles.detailText}>{booking.price}€/h</Text>
+          <Text style={styles.detailText}>{booking.price} DT/h</Text>
         </View>
         {booking.description ? (
           <Text style={styles.description} numberOfLines={2}>"{booking.description}"</Text>
@@ -265,7 +265,7 @@ const ClientBookingsScreen = ({ navigation }) => {
         </View>
         <View style={styles.detailRow}>
           <DollarSign size={15} color="#64748b" />
-          <Text style={styles.detailText}>{booking.price}€/h</Text>
+          <Text style={styles.detailText}>{booking.price} DT/h</Text>
         </View>
         {booking.description ? (
           <Text style={styles.description} numberOfLines={2}>"{booking.description}"</Text>

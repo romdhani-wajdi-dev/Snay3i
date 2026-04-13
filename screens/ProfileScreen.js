@@ -30,11 +30,15 @@ import {
   Briefcase,
   Home,
   Heart,
-  DollarSign
+  DollarSign,
+  Globe,
+  Palette
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
 import REGIONS from '../src/data/regions';
+import { AppContext } from '../src/context/AppContext';
+import { useContext } from 'react';
 
 const CATEGORIES = [
   { label: '🔧 Plumbing', value: 'Plumbing' },
@@ -54,8 +58,11 @@ import { signOut, updateProfile } from 'firebase/auth';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 const ProfileScreen = ({ navigation, route }) => {
+  const { language, changeLanguage, theme, toggleTheme, t } = useContext(AppContext);
+
   const [modalVisible, setModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [serviceName, setServiceName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -102,6 +109,10 @@ const ProfileScreen = ({ navigation, route }) => {
   useEffect(() => {
     if (route?.params?.selectedLocation) {
       setPinLocation(route.params.selectedLocation);
+      setModalVisible(true);
+      if (navigation.setParams) {
+        navigation.setParams({ selectedLocation: undefined });
+      }
     }
   }, [route?.params?.selectedLocation]);
 
@@ -278,9 +289,14 @@ const ProfileScreen = ({ navigation, route }) => {
   };
 
   const handleOpenMapPinDrop = () => {
+    setModalVisible(false);
     navigation.navigate('Map', {
       mode: 'pinDrop',
       userRegion: userData.region || '',
+      onSelectLocation: (loc) => {
+        setPinLocation(loc);
+        setModalVisible(true);
+      }
     });
   };
 
@@ -358,8 +374,8 @@ const ProfileScreen = ({ navigation, route }) => {
     }, 10000);
 
     try {
-      // Use user's profile picture as default, or first service image
-      let finalImageUrl = serviceImages.length > 0 ? serviceImages[0] : (profilePicture || 'https://randomuser.me/api/portraits/men/1.jpg');
+      // Use user's profile picture as default
+      let finalImageUrl = profilePicture || 'https://randomuser.me/api/portraits/men/1.jpg';
 
       // Get location from map pin-drop or fallback
       let proLocation = pinLocation || { lat: 0, lng: 0 };
@@ -560,7 +576,7 @@ const ProfileScreen = ({ navigation, route }) => {
         <View style={styles.headerBackground}>
           <SafeAreaView edges={['top']} />
           <View style={styles.headerContent}>
-            <Text style={styles.headerTitle}>Profile</Text>
+            <Text style={styles.headerTitle}>{t('Profile', 'Profil', 'الملف الشخصي')}</Text>
           </View>
         </View>
 
@@ -590,24 +606,24 @@ const ProfileScreen = ({ navigation, route }) => {
           <View style={styles.statsContainer}>
             <View style={styles.statBox}>
               <Text style={styles.statValue}>⭐ {profileStats.rating}</Text>
-              <Text style={styles.statLabel}>Rating</Text>
+              <Text style={styles.statLabel}>{t('Rating', 'Note', 'تقييم')}</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statBox}>
               <Text style={styles.statValue}>💼 {profileStats.jobs}</Text>
-              <Text style={styles.statLabel}>Completed</Text>
+              <Text style={styles.statLabel}>{t('Completed', 'Terminé', 'مكتمل')}</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statBox}>
               <Text style={styles.statValue}>🚀 {profileStats.active}</Text>
-              <Text style={styles.statLabel}>Active</Text>
+              <Text style={styles.statLabel}>{t('Active', 'Actif', 'نشط')}</Text>
             </View>
           </View>
         </View>
 
         {/* SECTION : AJOUT DE SERVICE */}
         <View style={styles.menuSection}>
-          <Text style={styles.menuTitle}>Service Provider</Text>
+          <Text style={styles.menuTitle}>{t('Service Provider', 'Prestataire de service', 'مقدم الخدمة')}</Text>
           <View style={styles.menuGroup}>
             {myServices.map((service, index) => (
               <View key={service.id}>
@@ -651,7 +667,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 <View style={[styles.iconBox, { backgroundColor: '#eff6ff' }]}>
                   <PlusCircle size={22} color="#3b82f6" />
                 </View>
-                <Text style={[styles.menuText, { color: '#3b82f6', fontWeight: '700' }]}>{myServices.length > 0 ? "Add Another Service" : "Add Your Service"}</Text>
+                <Text style={[styles.menuText, { color: '#3b82f6', fontWeight: '700' }]}>{myServices.length > 0 ? t("Add Another Service", "Ajouter un autre service", "إضافة خدمة أخرى") : t("Add Your Service", "Ajoutez votre service", "أضف خدمتك")}</Text>
               </View>
               <ChevronRight size={20} color="#cbd5e1" />
             </TouchableOpacity>
@@ -662,7 +678,7 @@ const ProfileScreen = ({ navigation, route }) => {
         {favoritePros.length > 0 && (
           <View style={[styles.menuSection, { marginBottom: 25 }]}>
             <View style={styles.menuTitleRow}>
-              <Text style={styles.menuTitle}>Your Favorites</Text>
+              <Text style={styles.menuTitle}>{t('Your Favorites', 'Vos Favoris', 'المفضلة لديك')}</Text>
               <Heart size={16} color="#ef4444" fill="#ef4444" />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, paddingHorizontal: 20 }}>
@@ -688,7 +704,7 @@ const ProfileScreen = ({ navigation, route }) => {
 
         {/* PARAMÈTRES DE COMPTE CLASSIC */}
         <View style={styles.menuSection}>
-          <Text style={styles.menuTitle}>Account Settings</Text>
+          <Text style={styles.menuTitle}>{t('Account Settings', 'Paramètres du compte', 'إعدادات الحساب')}</Text>
           <View style={styles.menuGroup}>
             <TouchableOpacity 
               style={styles.groupedMenuItem} 
@@ -701,7 +717,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 <View style={[styles.iconBox, { backgroundColor: '#f1f5f9' }]}>
                   <UserIcon size={22} color="#475569" />
                 </View>
-                <Text style={styles.menuText}>Personal Information</Text>
+                <Text style={styles.menuText}>{t('Personal Information', 'Informations personnelles', 'المعلومات الشخصية')}</Text>
               </View>
               <ChevronRight size={20} color="#cbd5e1" />
             </TouchableOpacity>
@@ -713,7 +729,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
                   <Briefcase size={22} color="#0284c7" />
                 </View>
-                <Text style={styles.menuText}>Bookings</Text>
+                <Text style={styles.menuText}>{t('Bookings', 'Réservations', 'الحجوزات')}</Text>
               </View>
               <ChevronRight size={20} color="#cbd5e1" />
             </TouchableOpacity>
@@ -725,7 +741,33 @@ const ProfileScreen = ({ navigation, route }) => {
                 <View style={[styles.iconBox, { backgroundColor: '#f0fdf4' }]}>
                   <DollarSign size={22} color="#16a34a" />
                 </View>
-                <Text style={styles.menuText}>Payment & History</Text>
+                <Text style={styles.menuText}>{t('Payment & History', 'Paiement et Historique', 'الدفع والسجل')}</Text>
+              </View>
+              <ChevronRight size={20} color="#cbd5e1" />
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={() => setLanguageModalVisible(true)}>
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#fef3c7' }]}>
+                  <Globe size={22} color="#d97706" />
+                </View>
+                <Text style={styles.menuText}>{t('Language Settings', 'Paramètres de langue', 'إعدادات اللغة')}</Text>
+              </View>
+              <ChevronRight size={20} color="#cbd5e1" />
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={() => {
+              toggleTheme(theme === 'light' ? 'dark' : 'light');
+            }}>
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#e2e8f0' }]}>
+                  <Palette size={22} color="#475569" />
+                </View>
+                <Text style={styles.menuText}>{t('Theme', 'Thème', 'المظهر')} ({theme === 'light' ? t('Light', 'Clair', 'فاتح') : t('Dark', 'Sombre', 'داكن')})</Text>
               </View>
               <ChevronRight size={20} color="#cbd5e1" />
             </TouchableOpacity>
@@ -738,7 +780,7 @@ const ProfileScreen = ({ navigation, route }) => {
                   <Bell size={22} color="#ec4899" />
                   {notifications.length > 0 && <View style={styles.notifBadge} />}
                 </View>
-                <Text style={styles.menuText}>Notifications</Text>
+                <Text style={styles.menuText}>{t('Notifications', 'Notifications', 'الإشعارات')}</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 {notifications.length > 0 && (
@@ -760,7 +802,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 <View style={[styles.iconBox, { backgroundColor: '#fef2f2' }]}>
                   <LogOut size={22} color="#ef4444" />
                 </View>
-                <Text style={[styles.menuText, { color: '#ef4444', fontWeight: '700' }]}>Logout</Text>
+                <Text style={[styles.menuText, { color: '#ef4444', fontWeight: '700' }]}>{t('Logout', 'Déconnexion', 'تسجيل خروج')}</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -831,7 +873,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 onChangeText={setJobTitle}
               />
 
-              <Text style={styles.label}>Hourly Price (€/h)</Text>
+              <Text style={styles.label}>Hourly Price (DT/h)</Text>
               <TextInput
                 style={styles.input}
                 placeholder="e.g. 35"
@@ -1080,6 +1122,33 @@ const ProfileScreen = ({ navigation, route }) => {
           )}
         </View>
       </Modal>
+
+      {/* MODAL : SÉLECTION DE LANGUE */}
+      <Modal visible={languageModalVisible} transparent animationType="fade" onRequestClose={() => setLanguageModalVisible(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ width: '85%', backgroundColor: '#ffffff', borderRadius: 24, overflow: 'hidden' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>{t('Select Language', 'Choisir la langue', 'اختر اللغة')}</Text>
+              <TouchableOpacity onPress={() => setLanguageModalVisible(false)} style={styles.closeBtn}>
+                <X size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', flexDirection: 'row', justifyContent: 'space-between' }} onPress={() => { changeLanguage('en'); setLanguageModalVisible(false); }}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: language === 'en' ? '#3b82f6' : '#1e293b' }}>English</Text>
+              {language === 'en' && <Check size={20} color="#3b82f6" />}
+            </TouchableOpacity>
+            <TouchableOpacity style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', flexDirection: 'row', justifyContent: 'space-between' }} onPress={() => { changeLanguage('fr'); setLanguageModalVisible(false); }}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: language === 'fr' ? '#3b82f6' : '#1e293b' }}>Français</Text>
+              {language === 'fr' && <Check size={20} color="#3b82f6" />}
+            </TouchableOpacity>
+            <TouchableOpacity style={{ padding: 20, flexDirection: 'row', justifyContent: 'space-between' }} onPress={() => { changeLanguage('ar'); setLanguageModalVisible(false); }}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: language === 'ar' ? '#3b82f6' : '#1e293b' }}>العربية</Text>
+              {language === 'ar' && <Check size={20} color="#3b82f6" />}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 };

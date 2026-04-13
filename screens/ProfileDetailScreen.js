@@ -408,7 +408,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
             style={styles.payBtn} 
             onPress={() => navigation.navigate('Payment', { pro })}
           >
-            <Text style={styles.payText}>Pay {pro.price}€</Text>
+            <Text style={styles.payText}>Pay {pro.price} DT</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.bookBtn} onPress={() => navigation.navigate('Booking', { pro })}>

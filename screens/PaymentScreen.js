@@ -61,15 +61,16 @@ const PaymentScreen = ({ route, navigation }) => {
           <View style={styles.divider} />
           <View style={styles.priceRow}>
             <Text style={styles.priceLabel}>Service Price</Text>
-            <Text style={styles.priceValue}>{pro.price}€</Text>
+            <Text style={styles.priceValue}>{pro.price} DT</Text>
           </View>
           <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Service Fee</Text>
-            <Text style={styles.priceValue}>2.50€</Text>
+            <Text style={styles.priceLabel}>Platform Fee</Text>
+            <Text style={styles.priceValue}>2.50 DT</Text>
           </View>
-          <View style={[styles.priceRow, { marginTop: 10 }]}>
-            <Text style={styles.totalLabel}>Total Amount</Text>
-            <Text style={styles.totalValue}>{(parseFloat(pro.price) + 2.5).toFixed(2)}€</Text>
+          <View style={styles.priceDivider} />
+          <View style={styles.priceRow}>
+            <Text style={styles.totalLabel}>Total Payable</Text>
+            <Text style={styles.totalValue}>{(parseFloat(pro.price) + 2.5).toFixed(2)} DT</Text>
           </View>
         </View>
 

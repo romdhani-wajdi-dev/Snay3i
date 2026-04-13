@@ -8,6 +8,7 @@ import { auth, db } from './src/config/firebase';
 import { doc, updateDoc, serverTimestamp, collection, query, where, onSnapshot } from 'firebase/firestore';
 import messaging from '@react-native-firebase/messaging';
 import notificationService from './src/services/notificationService';
+import { AppProvider } from './src/context/AppContext';
 
 import AuthScreen from './screens/AuthScreen';
 import HomeScreen from './screens/HomeScreen';
@@ -136,30 +137,32 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <NavigationContainer>
-        <Stack.Navigator 
-          initialRouteName={user ? "Home" : "Auth"} 
-          screenOptions={{ headerShown: false }}
-        >
-          {!user ? (
-            <Stack.Screen name="Auth" component={AuthScreen} />
-          ) : (
-            <>
-              <Stack.Screen name="Home" component={HomeScreen} />
-              <Stack.Screen name="ProfileDetail" component={ProfileDetailScreen} />
-              <Stack.Screen name="Booking" component={BookingScreen} />
-              <Stack.Screen name="UserProfile" component={ProfileScreen} />
-              <Stack.Screen name="ManageService" component={ManageServiceScreen} />
-              <Stack.Screen name="Map" component={MapScreen} />
-              <Stack.Screen name="ChatList" component={ChatListScreen} />
-              <Stack.Screen name="Chat" component={ChatScreen} />
-              <Stack.Screen name="Payment" component={PaymentScreen} />
-              <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
-              <Stack.Screen name="PaymentHistory" component={PaymentHistoryScreen} />
-            </>
-          )}
-        </Stack.Navigator>
-      </NavigationContainer>
+      <AppProvider>
+        <NavigationContainer>
+          <Stack.Navigator 
+            initialRouteName={user ? "Home" : "Auth"} 
+            screenOptions={{ headerShown: false }}
+          >
+            {!user ? (
+              <Stack.Screen name="Auth" component={AuthScreen} />
+            ) : (
+              <>
+                <Stack.Screen name="Home" component={HomeScreen} />
+                <Stack.Screen name="ProfileDetail" component={ProfileDetailScreen} />
+                <Stack.Screen name="Booking" component={BookingScreen} />
+                <Stack.Screen name="UserProfile" component={ProfileScreen} />
+                <Stack.Screen name="ManageService" component={ManageServiceScreen} />
+                <Stack.Screen name="Map" component={MapScreen} />
+                <Stack.Screen name="ChatList" component={ChatListScreen} />
+                <Stack.Screen name="Chat" component={ChatScreen} />
+                <Stack.Screen name="Payment" component={PaymentScreen} />
+                <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
+                <Stack.Screen name="PaymentHistory" component={PaymentHistoryScreen} />
+              </>
+            )}
+          </Stack.Navigator>
+        </NavigationContainer>
+      </AppProvider>
     </SafeAreaProvider>
   );
 }
