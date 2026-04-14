@@ -50,13 +50,15 @@ import {
 } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
+import { useCustomAlert } from '../src/components/CustomAlert';
 import { AppContext } from '../src/context/AppContext';
 import { useContext } from 'react';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const ManageServiceScreen = ({ navigation }) => {
-  const { t } = useContext(AppContext);
+  const { t, colors } = useContext(AppContext);
+  const { showAlert, AlertComponent } = useCustomAlert();
   const [user, setUser] = useState(auth.currentUser);
   const [bookings, setBookings] = useState([]);
   const [myServices, setMyServices] = useState([]);
@@ -370,12 +372,14 @@ const ManageServiceScreen = ({ navigation }) => {
         await updateDoc(doc(db, 'notifications', d.id), { read: true });
       }
 
-      Alert.alert(
-        isCancel ? 'Cancelled' : (newStatus === 'accepted' ? '✅ Accepted' : '❌ Rejected'),
-        `Booking ${isCancel ? 'cancelled' : newStatus}. Client has been notified.`
-      );
+      showAlert({
+        type: isCancel ? 'warning' : (newStatus === 'accepted' ? 'success' : 'error'),
+        title: isCancel ? t('Cancelled', 'Annulé', 'تم الإلغاء') : (newStatus === 'accepted' ? t('✅ Accepted', '✅ Accepté', '✅ تم القبول') : t('❌ Rejected', '❌ Refusé', '❌ تم الرفض')),
+        message: t(`Booking ${isCancel ? 'cancelled' : newStatus}. Client has been notified.`, `Réservation ${isCancel ? 'annulée' : newStatus}. Le client a été notifié.`, `تم ${isCancel ? 'إلغاء' : (newStatus === 'accepted' ? 'قبول' : 'رفض')} الحجز. تم إعلام العميل.`),
+        buttons: [{ text: 'OK' }]
+      });
     } catch (error) {
-      Alert.alert('Error', error.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
     }
   };
 
@@ -383,9 +387,9 @@ const ManageServiceScreen = ({ navigation }) => {
     try {
       setLoading(true);
       await updateDoc(doc(db, 'bookings', booking.id), { status: 'completed' });
-      Alert.alert("Success", "Booking marked as completed!");
+      showAlert({ type: 'success', title: t('Success', 'Succès', 'نجاح'), message: t('Booking marked as completed!', 'Réservation marquée comme terminée!', 'تم تمييز الحجز كمكتمل!'), buttons: [{ text: 'OK' }] });
     } catch (error) {
-      Alert.alert("Error", "Could not complete booking.");
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: t('Could not complete booking.', 'Impossible de terminer la réservation.', 'تعذر إكمال الحجز.'), buttons: [{ text: 'OK' }] });
     } finally {
       setLoading(false);
     }
@@ -483,7 +487,8 @@ const ManageServiceScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      {AlertComponent}
       {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#3b82f6" />
@@ -492,13 +497,13 @@ const ManageServiceScreen = ({ navigation }) => {
       ) : (
         <>
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, { backgroundColor: colors.card }]}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
               <ChevronLeft size={28} color="#1e293b" />
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>{t('Dashboard', 'Tableau de bord', 'لوحة القيادة')}</Text>
-              <Text style={styles.headerGreeting}>{t('Welcome back', 'Bon retour', 'أهلاً بعودتك')}, {userName.split(' ')[0]}! 👋</Text>
+              <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Dashboard', 'Tableau de bord', 'لوحة القيادة')}</Text>
+              <Text style={[styles.headerGreeting, { color: colors.textSecondary }]}>{t('Welcome back', 'Bon retour', 'أهلاً بعودتك')}, {userName.split(' ')[0]}! 👋</Text>
             </View>
             <TouchableOpacity style={styles.headerNotifBtn} onPress={() => setNotifModalVisible(true)}>
               <Bell size={24} color="#2563eb" />

@@ -4,10 +4,10 @@ import { Home, Briefcase, MessageSquare, User } from 'lucide-react-native';
 import { AppContext } from '../context/AppContext';
 
 const BottomTabs = ({ navigation, activeTab, unreadCount = 0 }) => {
-  const { t } = useContext(AppContext);
+  const { t, colors } = useContext(AppContext);
   return (
     <View style={styles.bottomTabContainer}>
-      <View style={styles.bottomTabContent}>
+      <View style={[styles.bottomTabContent, { backgroundColor: colors.tabBar }]}>
         <TouchableOpacity
           style={styles.tabItem}
           onPress={() => navigation.navigate('Home')}

@@ -5,8 +5,11 @@ import { auth, db } from '../src/config/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { MessageSquare, ChevronRight } from 'lucide-react-native';
 import BottomTabs from '../src/components/BottomTabs';
+import { AppContext } from '../src/context/AppContext';
+import { useContext } from 'react';
 
 const ChatListScreen = ({ navigation }) => {
+  const { colors, t } = useContext(AppContext);
   const [chats, setChats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totalUnread, setTotalUnread] = useState(0);
@@ -115,9 +118,9 @@ const ChatListScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Messages</Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Messages', 'Messages', 'الرسائل')}</Text>
         {totalUnread > 0 && (
           <View style={styles.headerBadge}>
             <Text style={styles.headerBadgeText}>{totalUnread}</Text>
@@ -134,8 +137,8 @@ const ChatListScreen = ({ navigation }) => {
           <View style={styles.emptyIconBox}>
             <MessageSquare size={48} color="#cbd5e1" />
           </View>
-          <Text style={styles.emptyTitle}>No messages yet</Text>
-          <Text style={styles.emptyText}>Start a conversation with a service provider to see it here.</Text>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('No messages yet', 'Aucun message', 'لا توجد رسائل')}</Text>
+          <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('Start a conversation with a service provider to see it here.', 'Démarrez une conversation avec un prestataire de services pour la voir ici.', 'ابدأ محادثة مع مزود خدمة لتراه هنا.')}</Text>
         </View>
       ) : (
         <FlatList
@@ -152,7 +155,7 @@ const ChatListScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
+  container: { flex: 1 },
   header: {
     padding: 20,
     backgroundColor: '#fff',

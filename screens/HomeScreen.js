@@ -37,7 +37,7 @@ const AnimatedTouchable = ({ children, style, onPress }) => {
 };
 
 const HomeScreen = ({ navigation }) => {
-  const { t } = useContext(AppContext);
+  const { t, colors } = useContext(AppContext);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [pros, setPros] = useState([]);
@@ -266,7 +266,7 @@ const HomeScreen = ({ navigation }) => {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Animated.View style={[styles.circleDecorator1, { transform: [{ translateY: floatAnim }] }]} />
       <Animated.View style={[styles.circleDecorator2, { transform: [{ scale: pulseAnim }] }]} />
       <SafeAreaView style={styles.container}>
@@ -302,13 +302,13 @@ const HomeScreen = ({ navigation }) => {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
 
-          <View style={styles.searchBar}>
-            <Search size={20} color="#94a3b8" />
-            <TextInput placeholder={t('Search for a service...', 'Rechercher un service...', 'البحث عن خدمة...')} style={styles.searchInput} value={searchQuery} onChangeText={setSearchQuery} />
-            {searchQuery !== '' && <TouchableOpacity onPress={() => setSearchQuery('')}><X size={18} color="#94a3b8" /></TouchableOpacity>}
+          <View style={[styles.searchBar, { backgroundColor: colors.card }]}>
+            <Search size={20} color={colors.textMuted} />
+            <TextInput placeholder={t('Search for a service...', 'Rechercher un service...', 'البحث عن خدمة...')} placeholderTextColor={colors.textMuted} style={[styles.searchInput, { color: colors.text }]} value={searchQuery} onChangeText={setSearchQuery} />
+            {searchQuery !== '' && <TouchableOpacity onPress={() => setSearchQuery('')}><X size={18} color={colors.textMuted} /></TouchableOpacity>}
           </View>
 
-          <Text style={styles.sectionTitle}>{t('Explore Categories', 'Explorer les catégories', 'استكشاف الفئات')}</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{t('Explore Categories', 'Explorer les catégories', 'استكشاف الفئات')}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -335,18 +335,18 @@ const HomeScreen = ({ navigation }) => {
             ))}
           </ScrollView>
 
-          <Text style={styles.sectionTitle}>{searchQuery ? (t('Results for', 'Résultats pour', 'نتائج البحت') + ` "${searchQuery}"`) : t('Nearby Pros', 'Professionnels à proximité', 'المحترفون القريبون')}</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{searchQuery ? (t('Results for', 'Résultats pour', 'نتائج البحت') + ` "${searchQuery}"`) : t('Nearby Pros', 'Professionnels à proximité', 'المحترفون القريبون')}</Text>
 
           {loading ? (
             <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 20 }} />
           ) : filteredPros.length > 0 ? (
             filteredPros.map((pro, index) => (
               <AnimatedTouchable key={pro.id || index} style={styles.proCardWrapper} onPress={() => navigation.navigate('ProfileDetail', { pro })}>
-                <View style={styles.proCard}>
+                <View style={[styles.proCard, { backgroundColor: colors.card }]}>
                   <Image source={{ uri: pro.image || "https://randomuser.me/api/portraits/lego/1.jpg" }} style={styles.proImage} />
                   <View style={styles.proInfo}>
-                    <View style={styles.proNameRow}><Text style={styles.proName}>{pro.name}</Text><CheckCircle2 size={16} color="#3b82f6" /></View>
-                    <Text style={styles.proJob}>{pro.job}</Text>
+                    <View style={styles.proNameRow}><Text style={[styles.proName, { color: colors.text }]}>{pro.name}</Text><CheckCircle2 size={16} color="#3b82f6" /></View>
+                    <Text style={[styles.proJob, { color: colors.textMuted }]}>{pro.job}</Text>
                     {(pro.city || pro.location) ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
                         <MapPin size={12} color="#94a3b8" />

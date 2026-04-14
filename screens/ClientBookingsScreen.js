@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,6 +23,8 @@ import {
 } from 'lucide-react-native';
 import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDoc } from 'firebase/firestore';
 import { db, auth } from '../src/config/firebase';
+import { useCustomAlert } from '../src/components/CustomAlert';
+import { AppContext } from '../src/context/AppContext';
 
 // ─── Shared helpers ─────────────────────────────────────────
 const STATUS_MAP = {
@@ -41,7 +42,9 @@ const getStatus = (status) =>
 
 // ─── Main Screen ────────────────────────────────────────────
 const ClientBookingsScreen = ({ navigation }) => {
-  const [activeTab, setActiveTab] = useState('client'); // 'client' | 'pro'
+  const { t, colors } = useContext(AppContext);
+  const { showAlert, AlertComponent } = useCustomAlert();
+  const [activeTab, setActiveTab] = useState('client');
   const [clientBookings, setClientBookings] = useState([]);   // bookings I made (userId == me)
   const [proBookings, setProBookings] = useState([]);          // bookings clients made with me (proUserId == me)
   const [loading, setLoading] = useState(true);
@@ -132,10 +135,17 @@ const ClientBookingsScreen = ({ navigation }) => {
         await notificationService.sendVercelPush(db, booking.proUserId, 'Mise à jour de réservation', msg, { type: 'booking_update' });
       }
 
-      Alert.alert('Success', action === 'cancel' ? 'Booking cancelled.' : 'Booking rescheduled.');
+      showAlert({
+        type: action === 'cancel' ? 'warning' : 'success',
+        title: action === 'cancel' ? t('Booking Cancelled', 'Réservation annulée', 'تم إلغاء الحجز') : t('Booking Rescheduled', 'Réservation reportée', 'تم إعادة جدولة الحجز'),
+        message: action === 'cancel'
+          ? t('Your booking has been cancelled.', 'Votre réservation a été annulée.', 'تم إلغاء حجزك.')
+          : t('Your booking has been rescheduled successfully.', 'Votre réservation a été reportée avec succès.', 'تمت إعادة جدولة حجزك بنجاح.'),
+        buttons: [{ text: 'OK' }]
+      });
       if (action === 'reschedule') setRescheduleModalVisible(false);
     } catch (err) {
-      Alert.alert('Error', err.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
     }
   };
 
@@ -164,9 +174,18 @@ const ClientBookingsScreen = ({ navigation }) => {
         await notificationService.sendVercelPush(db, booking.userId, 'Mise à jour de réservation', msg, { type: 'booking_response' });
       }
 
-      Alert.alert('Done', `Booking marked as ${newStatus}.`);
+      showAlert({
+        type: newStatus === 'accepted' ? 'success' : (newStatus === 'completed' ? 'info' : 'error'),
+        title: newStatus === 'accepted'
+          ? t('Booking Accepted ✅', 'Réservation acceptée ✅', 'تم قبول الحجز ✅')
+          : newStatus === 'completed'
+          ? t('Marked as Completed', 'Marqué comme terminé', 'تم التمييز كمكتمل')
+          : t('Booking Cancelled', 'Réservation annulée', 'تم إلغاء الحجز'),
+        message: t('The client has been notified.', 'Le client a été notifié.', 'تم إعلام العميل.'),
+        buttons: [{ text: 'OK' }]
+      });
     } catch (err) {
-      Alert.alert('Error', err.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
     }
   };
 
@@ -190,10 +209,15 @@ const ClientBookingsScreen = ({ navigation }) => {
   };
 
   const confirmCancel = (booking) => {
-    Alert.alert('Cancel Booking', 'Are you sure?', [
-      { text: 'No' },
-      { text: 'Yes, Cancel', style: 'destructive', onPress: () => handleClientAction(booking, 'cancel') },
-    ]);
+    showAlert({
+      type: 'warning',
+      title: t('Cancel Booking', 'Annuler la réservation', 'إلغاء الحجز'),
+      message: t('Are you sure you want to cancel this booking?', 'Êtes-vous sûr de vouloir annuler cette réservation?', 'هل أنت متأكد من إلغاء هذا الحجز؟'),
+      buttons: [
+        { text: t('No', 'Non', 'لا'), style: 'cancel' },
+        { text: t('Yes, Cancel', 'Oui, Annuler', 'نعم، إلغاء'), style: 'destructive', onPress: () => handleClientAction(booking, 'cancel') },
+      ]
+    });
   };
 
   // ─── Sub-components ──────────────────────────────────────
@@ -205,8 +229,8 @@ const ClientBookingsScreen = ({ navigation }) => {
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.cardTitle}>{booking.proName || 'Service Provider'}</Text>
-            <Text style={styles.cardSubtitle}>{booking.job || booking.proJob || ''}</Text>
+            <Text style={[styles.cardTitle, { color: colors.text }]}>{booking.proName || t('Service Provider', 'Prestataire', 'مقدم الخدمة')}</Text>
+            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{booking.job || booking.proJob || ''}</Text>
           </View>
           <View style={[styles.statusBadge, { backgroundColor: s.bg }]}>
             <Text style={[styles.statusText, { color: s.text }]}>{s.label}</Text>
@@ -221,7 +245,7 @@ const ClientBookingsScreen = ({ navigation }) => {
         </View>
         <View style={styles.detailRow}>
           <DollarSign size={15} color="#64748b" />
-          <Text style={styles.detailText}>{booking.price} DT/h</Text>
+          <Text style={[styles.detailText, { color: colors.textSecondary }]}>{booking.price} DT/h</Text>
         </View>
         {booking.description ? (
           <Text style={styles.description} numberOfLines={2}>"{booking.description}"</Text>
@@ -231,11 +255,11 @@ const ClientBookingsScreen = ({ navigation }) => {
           <View style={styles.actionsRow}>
             <TouchableOpacity style={[styles.actionBtn, styles.cancelBtn]} onPress={() => confirmCancel(booking)}>
               <XCircle size={16} color="#ef4444" />
-              <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>Cancel</Text>
+              <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel', 'Annuler', 'إلغاء')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.actionBtn, styles.rescheduleBtn]} onPress={() => openReschedule(booking)}>
               <RefreshCw size={16} color="#3b82f6" />
-              <Text style={[styles.actionBtnText, { color: '#3b82f6' }]}>Reschedule</Text>
+              <Text style={[styles.actionBtnText, { color: '#3b82f6' }]}>{t('Reschedule', 'Reporter', 'إعادة جدولة')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -249,8 +273,8 @@ const ClientBookingsScreen = ({ navigation }) => {
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.cardTitle}>{booking.userName || 'Client'}</Text>
-            <Text style={styles.cardSubtitle}>Booked: {booking.proName || 'Your Service'}</Text>
+            <Text style={[styles.cardTitle, { color: colors.text }]}>{booking.userName || t('Client', 'Client', 'العميل')}</Text>
+            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{t('Booked', 'Réservé', 'محجوز')}: {booking.proName || t('Your Service', 'Votre service', 'خدمتك')}</Text>
           </View>
           <View style={[styles.statusBadge, { backgroundColor: s.bg }]}>
             <Text style={[styles.statusText, { color: s.text }]}>{s.label}</Text>
@@ -274,26 +298,31 @@ const ClientBookingsScreen = ({ navigation }) => {
         {/* Pro can Accept / Reject / Complete */}
         {booking.status === 'pending' && (
           <View style={styles.actionsRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' }]}
-              onPress={() => handleProAction(booking, 'accepted')}
-            >
-              <CheckCircle2 size={16} color="#15803d" />
-              <Text style={[styles.actionBtnText, { color: '#15803d' }]}>Accept</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: '#fee2e2', borderColor: '#fecaca' }]}
-              onPress={() =>
-                Alert.alert('Reject?', 'Are you sure you want to reject this booking?', [
-                  { text: 'No' },
-                  { text: 'Yes', style: 'destructive', onPress: () => handleProAction(booking, 'rejected') },
-                ])
-              }
-            >
-              <XCircle size={16} color="#ef4444" />
-              <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>Reject</Text>
-            </TouchableOpacity>
-          </View>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' }]}
+                onPress={() => handleProAction(booking, 'accepted')}
+              >
+                <CheckCircle2 size={16} color="#15803d" />
+                <Text style={[styles.actionBtnText, { color: '#15803d' }]}>{t('Accept', 'Accepter', 'قبول')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: '#fee2e2', borderColor: '#fecaca' }]}
+                onPress={() =>
+                  showAlert({
+                    type: 'error',
+                    title: t('Reject Booking?', 'Refuser la réservation?', 'رفض الحجز؟'),
+                    message: t('Are you sure you want to reject this booking?', 'Êtes-vous sûr de vouloir refuser cette réservation?', 'هل أنت متأكد من رفض هذا الحجز؟'),
+                    buttons: [
+                      { text: t('No', 'Non', 'لا'), style: 'cancel' },
+                      { text: t('Yes, Reject', 'Oui, Refuser', 'نعم، رفض'), style: 'destructive', onPress: () => handleProAction(booking, 'rejected') },
+                    ]
+                  })
+                }
+              >
+                <XCircle size={16} color="#ef4444" />
+                <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Reject', 'Refuser', 'رفض')}</Text>
+              </TouchableOpacity>
+            </View>
         )}
         {booking.status === 'accepted' && (
           <View style={styles.actionsRow}>
@@ -302,19 +331,24 @@ const ClientBookingsScreen = ({ navigation }) => {
               onPress={() => handleProAction(booking, 'completed')}
             >
               <CheckCircle2 size={16} color="#2563eb" />
-              <Text style={[styles.actionBtnText, { color: '#2563eb' }]}>Mark Completed</Text>
+              <Text style={[styles.actionBtnText, { color: '#2563eb' }]}>{t('Mark Completed', 'Marquer terminé', 'تمييز كمكتمل')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.actionBtn, { backgroundColor: '#fef2f2', borderColor: '#fee2e2' }]}
               onPress={() =>
-                Alert.alert('Cancel Booking', 'Cancel and notify client?', [
-                  { text: 'No' },
-                  { text: 'Yes', style: 'destructive', onPress: () => handleProAction(booking, 'cancelled_by_pro') },
-                ])
+                showAlert({
+                  type: 'warning',
+                  title: t('Cancel Booking', 'Annuler la réservation', 'إلغاء الحجز'),
+                  message: t('Cancel and notify the client?', 'Annuler et notifier le client?', 'إلغاء وإعلام العميل؟'),
+                  buttons: [
+                    { text: t('No', 'Non', 'لا'), style: 'cancel' },
+                    { text: t('Yes', 'Oui', 'نعم'), style: 'destructive', onPress: () => handleProAction(booking, 'cancelled_by_pro') },
+                  ]
+                })
               }
             >
               <AlertCircle size={16} color="#ef4444" />
-              <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>Cancel</Text>
+              <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel', 'Annuler', 'إلغاء')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -326,25 +360,26 @@ const ClientBookingsScreen = ({ navigation }) => {
   const activeBookings = activeTab === 'client' ? clientBookings : proBookings;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      {AlertComponent}
       {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <ChevronLeft size={28} color="#1e293b" />
+      <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backBtn, { backgroundColor: colors.surface }]}>
+          <ChevronLeft size={28} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Bookings</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Bookings', 'Réservations', 'الحجوزات')}</Text>
         <View style={{ width: 44 }} />
       </View>
 
       {/* Tabs */}
-      <View style={styles.tabBar}>
+      <View style={[styles.tabBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'client' && styles.tabActive]}
           onPress={() => setActiveTab('client')}
         >
           <User size={16} color={activeTab === 'client' ? '#2563eb' : '#94a3b8'} />
           <Text style={[styles.tabLabel, activeTab === 'client' && styles.tabLabelActive]}>
-            My Bookings
+            {t('My Bookings', 'Mes Réservations', 'حجوزاتي')}
           </Text>
           {clientBookings.filter(b => b.status === 'pending').length > 0 && (
             <View style={styles.tabBadge}>
@@ -361,7 +396,7 @@ const ClientBookingsScreen = ({ navigation }) => {
         >
           <Briefcase size={16} color={activeTab === 'pro' ? '#2563eb' : '#94a3b8'} />
           <Text style={[styles.tabLabel, activeTab === 'pro' && styles.tabLabelActive]}>
-            My Clients
+            {t('My Clients', 'Mes Clients', 'عملائي')}
           </Text>
           {proBookings.filter(b => b.status === 'pending').length > 0 && (
             <View style={styles.tabBadge}>
@@ -374,11 +409,11 @@ const ClientBookingsScreen = ({ navigation }) => {
       </View>
 
       {/* Summary strip */}
-      <View style={styles.summaryStrip}>
-        <Text style={styles.summaryText}>
+      <View style={[styles.summaryStrip, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <Text style={[styles.summaryText, { color: colors.textSecondary }]}>
           {activeTab === 'client'
-            ? `${clientBookings.length} booking${clientBookings.length !== 1 ? 's' : ''} you made`
-            : `${proBookings.length} client booking${proBookings.length !== 1 ? 's' : ''}`}
+            ? `${clientBookings.length} ${t('booking(s) you made', 'réservation(s) effectuée(s)', 'حجز(ات) قمت بها')}`
+            : `${proBookings.length} ${t('client booking(s)', 'réservation(s) client', 'حجز(ات) عميل')}`}
         </Text>
         {activeTab === 'pro' && proBookings.filter(b => b.status === 'pending').length > 0 && (
           <Text style={styles.pendingAlert}>
@@ -400,13 +435,13 @@ const ClientBookingsScreen = ({ navigation }) => {
               ) : (
                 <Briefcase size={48} color="#cbd5e1" />
               )}
-              <Text style={styles.emptyTitle}>
-                {activeTab === 'client' ? 'No bookings yet' : 'No client bookings yet'}
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                {activeTab === 'client' ? t('No bookings yet', 'Aucune réservation', 'لا توجد حجوزات') : t('No client bookings yet', 'Aucune réservation client', 'لا توجد حجوزات للعملاء')}
               </Text>
-              <Text style={styles.emptySubtext}>
+              <Text style={[styles.emptySubtext, { color: colors.textMuted }]}>
                 {activeTab === 'client'
-                  ? 'Book a professional from the Home screen to get started.'
-                  : 'When clients book your service, their requests will appear here.'}
+                  ? t('Book a professional from the Home screen.', 'Réservez un professionnel depuis l\'écran d\'accueil.', 'احجز محترفاً من الشاشة الرئيسية.')
+                  : t('Client bookings will appear here.', 'Les réservations clients apparaîtront ici.', 'ستظهر حجوزات العملاء هنا.')}
               </Text>
             </View>
           ) : (
@@ -423,11 +458,11 @@ const ClientBookingsScreen = ({ navigation }) => {
       {/* Reschedule Modal */}
       <Modal visible={rescheduleModalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.dragHandle} />
-            <Text style={styles.modalTitle}>Reschedule Booking</Text>
+          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+            <View style={[styles.dragHandle, { backgroundColor: colors.border }]} />
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{t('Reschedule Booking', 'Reporter la réservation', 'إعادة جدولة الحجز')}</Text>
 
-            <Text style={styles.sectionLabel}>Select New Date</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('Select New Date', 'Sélectionner une nouvelle date', 'اختر تاريخاً جديداً')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
               {dates.map(item => {
                 const isUnavailable = unavailableDates.includes(item.id);
@@ -457,7 +492,7 @@ const ClientBookingsScreen = ({ navigation }) => {
               })}
             </ScrollView>
 
-            <Text style={styles.sectionLabel}>Select New Time</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('Select New Time', 'Sélectionner une nouvelle heure', 'اختر وقتاً جديداً')}</Text>
             <View style={styles.timeGrid}>
               {availableHours.map(time => (
                 <TouchableOpacity
@@ -471,14 +506,14 @@ const ClientBookingsScreen = ({ navigation }) => {
             </View>
 
             <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.modalBtnCancel} onPress={() => setRescheduleModalVisible(false)}>
-                <Text style={styles.modalBtnCancelText}>Back</Text>
+              <TouchableOpacity style={[styles.modalBtnCancel, { backgroundColor: colors.surface }]} onPress={() => setRescheduleModalVisible(false)}>
+                <Text style={[styles.modalBtnCancelText, { color: colors.textSecondary }]}>{t('Back', 'Retour', 'رجوع')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.modalBtnConfirm}
                 onPress={() => handleClientAction(bookingToReschedule, 'reschedule')}
               >
-                <Text style={styles.modalBtnConfirmText}>Confirm</Text>
+                <Text style={styles.modalBtnConfirmText}>{t('Confirm', 'Confirmer', 'تأكيد')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -489,12 +524,12 @@ const ClientBookingsScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f1f5f9' },
+  container: { flex: 1 },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff',
-    borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
+    paddingHorizontal: 20, paddingVertical: 16,
+    borderBottomWidth: 1,
   },
   backBtn: { padding: 8, backgroundColor: '#f8fafc', borderRadius: 12 },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#1e293b' },

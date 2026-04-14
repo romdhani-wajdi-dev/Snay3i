@@ -10,7 +10,8 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
-  Platform
+  Platform,
+  StatusBar
 } from 'react-native';
 import {
   Settings,
@@ -36,6 +37,7 @@ import {
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
+import { useCustomAlert } from '../src/components/CustomAlert';
 import REGIONS from '../src/data/regions';
 import { AppContext } from '../src/context/AppContext';
 import { useContext } from 'react';
@@ -58,7 +60,9 @@ import { signOut, updateProfile } from 'firebase/auth';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 const ProfileScreen = ({ navigation, route }) => {
-  const { language, changeLanguage, theme, toggleTheme, t } = useContext(AppContext);
+  const { language, changeLanguage, theme, toggleTheme, t, colors } = useContext(AppContext);
+  const { showAlert, AlertComponent } = useCustomAlert();
+  const isDark = theme === 'dark';
 
   const [modalVisible, setModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
@@ -240,13 +244,27 @@ const ProfileScreen = ({ navigation, route }) => {
   const userName = currentUser?.displayName || 'Guest User';
   const userEmail = currentUser?.email || 'Not logged in';
 
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
-      navigation.replace('Auth');
-    } catch (error) {
-      Alert.alert('Error Logout', error.message);
-    }
+  const handleLogout = () => {
+    showAlert({
+      type: 'warning',
+      title: t('Sign Out', 'Déconnexion', 'تسجيل الخروج'),
+      message: t('Are you sure you want to sign out?', 'Êtes-vous sûr de vouloir vous déconnecter?', 'هل أنت متأكد أنك تريد تسجيل الخروج؟'),
+      buttons: [
+        { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
+        {
+          text: t('Sign Out', 'Déconnecter', 'خروج'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await signOut(auth);
+              navigation.replace('Auth');
+            } catch (error) {
+              showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
+            }
+          }
+        }
+      ]
+    });
   };
 
   const handleImagePick = () => {
@@ -280,7 +298,7 @@ const ProfileScreen = ({ navigation, route }) => {
         setServiceImages(prev => [...prev, ...newImages].slice(0, 5));
       }
     } catch (err) {
-      Alert.alert('Error', 'Could not pick images: ' + err.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: t('Could not pick images', 'Impossible de sélectionner des images', 'تعذر اختيار الصور') + ': ' + err.message, buttons: [{ text: 'OK' }] });
     }
   };
 
@@ -301,15 +319,16 @@ const ProfileScreen = ({ navigation, route }) => {
   };
 
   const handleAvatarPress = () => {
-    Alert.alert(
-      'Profile Photo',
-      'What would you like to do?',
-      [
-        { text: 'View Photo', onPress: () => setFullscreenImage(profilePicture) },
-        { text: 'Change Photo', onPress: handleChangeAvatar },
-        { text: 'Cancel', style: 'cancel' },
+    showAlert({
+      type: 'info',
+      title: t('Profile Photo', 'Photo de profil', 'صورة الملف الشخصي'),
+      message: t('What would you like to do?', 'Que voulez-vous faire?', 'ماذا تريد أن تفعل؟'),
+      buttons: [
+        { text: t('View', 'Voir', 'عرض'), onPress: () => setFullscreenImage(profilePicture) },
+        { text: t('Change', 'Changer', 'تغيير'), onPress: handleChangeAvatar },
+        { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
       ]
-    );
+    });
   };
 
   const handleChangeAvatar = async () => {
@@ -325,7 +344,7 @@ const ProfileScreen = ({ navigation, route }) => {
     if (!result.didCancel && result.assets && result.assets.length > 0) {
       const asset = result.assets[0];
       if (!asset.base64) {
-        Alert.alert('Upload Error', 'Could not read the image. Please try again.');
+        showAlert({ type: 'error', title: t('Upload Error', "Erreur d'upload", 'خطأ في الرفع'), message: t('Could not read the image. Please try again.', "Impossible de lire l'image. Veuillez réessayer.", 'تعذر قراءة الصورة. يرجى المحاولة مرة أخرى.'), buttons: [{ text: 'OK' }] });
         return;
       }
 
@@ -352,9 +371,9 @@ const ProfileScreen = ({ navigation, route }) => {
         await Promise.all(updateChatPromises);
 
         setProfilePicture(dataUri);
-        Alert.alert('Success', 'Profile picture updated everywhere!');
+        showAlert({ type: 'success', title: t('Success', 'Succès', 'نجاح'), message: t('Profile picture updated everywhere!', 'Photo de profil mise à jour partout!', 'تم تحديث صورة الملف الشخصي في كل مكان!'), buttons: [{ text: 'OK' }] });
       } catch (err) {
-        Alert.alert('Upload Error', err.message);
+        showAlert({ type: 'error', title: t('Upload Error', "Erreur d'upload", 'خطأ في الرفع'), message: err.message, buttons: [{ text: 'OK' }] });
       } finally {
         setUploadingAvatar(false);
       }
@@ -363,7 +382,7 @@ const ProfileScreen = ({ navigation, route }) => {
 
   const handlePublishService = async () => {
     if (!serviceName || !selectedCategory || !jobTitle || !hourlyPrice || !location) {
-      Alert.alert("Error", "Please fill in all required fields including a category.");
+      showAlert({ type: 'warning', title: t('Missing Fields', 'Champs manquants', 'حقول مفقودة'), message: t('Please fill in all required fields including a category.', 'Veuillez remplir tous les champs obligatoires y compris une catégorie.', 'يرجى ملء جميع الحقول المطلوبة بما في ذلك الفئة.'), buttons: [{ text: 'OK' }] });
       return;
     }
 
@@ -406,63 +425,62 @@ const ProfileScreen = ({ navigation, route }) => {
       clearTimeout(timeoutId);
       setLoading(false); // Clear loading before showing alert
 
-      Alert.alert(
-        "Success",
-        `Your service "${jobTitle}" (${selectedCategory}) has been published and is now visible on the Home page!`,
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              setModalVisible(false);
-              setServiceName('');
-              setJobTitle('');
-              setSelectedCategory('');
-              setShowCategoryPicker(false);
-              setHourlyPrice('');
-              setLocation('');
-              setDescription('');
-              setImageUrl('');
-              setImageInputText('');
-              setShowImageInput(false);
-              setServiceImages([]);
-              setPinLocation(null);
-            }
+      showAlert({
+        type: 'success',
+        title: t('Published!', 'Publié!', 'تم النشر!'),
+        message: t(`Your service "${jobTitle}" (${selectedCategory}) has been published!`, `Votre service "${jobTitle}" (${selectedCategory}) a été publié!`, `تم نشر خدمتك "${jobTitle}" (${selectedCategory})!`),
+        buttons: [{
+          text: 'OK',
+          onPress: () => {
+            setModalVisible(false);
+            setServiceName('');
+            setJobTitle('');
+            setSelectedCategory('');
+            setShowCategoryPicker(false);
+            setHourlyPrice('');
+            setLocation('');
+            setDescription('');
+            setImageUrl('');
+            setImageInputText('');
+            setShowImageInput(false);
+            setServiceImages([]);
+            setPinLocation(null);
           }
-        ]
-      );
+        }]
+      });
     } catch (error) {
       clearTimeout(timeoutId);
       console.error('Publication error:', error);
-      Alert.alert("Error", error.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDeleteService = (serviceId, serviceName) => {
-    Alert.alert(
-      "Delete Service",
-      `Are you sure you want to delete "${serviceName}"? This action cannot be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
+  const handleDeleteService = (serviceId, svcName) => {
+    showAlert({
+      type: 'error',
+      title: t('Delete Service', 'Supprimer le service', 'حذف الخدمة'),
+      message: t(`Are you sure you want to delete "${svcName}"? This cannot be undone.`, `Êtes-vous sûr de vouloir supprimer "${svcName}"? Cette action est irréversible.`, `هل أنت متأكد أنك تريد حذف "${svcName}"؟ لا يمكن التراجع عن هذا الإجراء.`),
+      buttons: [
+        { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
         {
-          text: "Delete",
-          style: "destructive",
+          text: t('Delete', 'Supprimer', 'حذف'),
+          style: 'destructive',
           onPress: async () => {
             try {
               setLoading(true);
               await deleteDoc(doc(db, 'professionals', serviceId));
-              // Note: deletion will be reflected via onSnapshot automatically
-              Alert.alert("Deleted", "Your service has been successfully removed.");
+              showAlert({ type: 'success', title: t('Deleted', 'Supprimé', 'تم الحذف'), message: t('Your service has been successfully removed.', 'Votre service a été supprimé avec succès.', 'تم حذف خدمتك بنجاح.'), buttons: [{ text: 'OK' }] });
             } catch (error) {
-              Alert.alert("Error", "Could not delete service: " + error.message);
+              showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: t('Could not delete service: ', 'Impossible de supprimer le service: ', 'تعذر حذف الخدمة: ') + error.message, buttons: [{ text: 'OK' }] });
             } finally {
               setLoading(false);
             }
           }
         }
       ]
-    );
+    });
   };
 
   const handleBookingAction = async (notif, newStatus) => {
@@ -506,13 +524,15 @@ const ProfileScreen = ({ navigation, route }) => {
         await updateDoc(doc(db, 'notifications', d.id), { read: true });
       }
 
-      Alert.alert(
-        newStatus === 'accepted' ? "Accepted" : "Rejected",
-        `Booking status updated to ${newStatus}. Client notified.`
-      );
+      showAlert({
+        type: newStatus === 'accepted' ? 'success' : 'warning',
+        title: newStatus === 'accepted' ? t('Accepted', 'Accepté', 'تم القبول') : t('Rejected', 'Refusé', 'تم الرفض'),
+        message: t(`Booking ${newStatus}. Client has been notified.`, `Réservation ${newStatus}. Le client a été notifié.`, `تم ${newStatus === 'accepted' ? 'قبول' : 'رفض'} الحجز. تم إعلام العميل.`),
+        buttons: [{ text: 'OK' }]
+      });
     } catch (error) {
       console.error("Action error:", error);
-      Alert.alert("Error", "Could not complete action: " + error.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: t('Could not complete action: ', 'Impossible de compléter l\'action: ', 'تعذر إكمال الإجراء: ') + error.message, buttons: [{ text: 'OK' }] });
     } finally {
       setLoading(false);
     }
@@ -531,7 +551,7 @@ const ProfileScreen = ({ navigation, route }) => {
     }
 
     if (!userData.fullName.trim()) {
-      Alert.alert("Error", "Full Name is required.");
+      showAlert({ type: 'warning', title: t('Required', 'Requis', 'مطلوب'), message: t('Full Name is required.', 'Le nom complet est requis.', 'الاسم الكامل مطلوب.'), buttons: [{ text: 'OK' }] });
       return;
     }
 
@@ -558,30 +578,30 @@ const ProfileScreen = ({ navigation, route }) => {
         await updateProfile(currentUser, { displayName: userData.fullName });
       }
 
-      Alert.alert("Success", "Your personal information has been updated!");
-      setPersonalInfoModalVisible(false);
+      showAlert({ type: 'success', title: t('Success', 'Succès', 'نجاح'), message: t('Your personal information has been updated!', 'Vos informations personnelles ont été mises à jour!', 'تم تحديث معلوماتك الشخصية!'), buttons: [{ text: 'OK', onPress: () => setPersonalInfoModalVisible(false) }] });
     } catch (error) {
       console.error("Error updating profile:", error);
-      Alert.alert("Error", "Failed to update profile: " + error.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: t('Failed to update profile: ', 'Échec de la mise à jour du profil: ', 'فشل تحديث الملف الشخصي: ') + error.message, buttons: [{ text: 'OK' }] });
     } finally {
       setSavingInfo(false);
     }
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+      <StatusBar barStyle={colors.statusBar} backgroundColor={colors.headerBg} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
 
         {/* VIBRANT HEADER OVERLAY */}
-        <View style={styles.headerBackground}>
+        <View style={[styles.headerBackground, { backgroundColor: colors.headerBg }]}>
           <SafeAreaView edges={['top']} />
           <View style={styles.headerContent}>
-            <Text style={styles.headerTitle}>{t('Profile', 'Profil', 'الملف الشخصي')}</Text>
+            <Text style={[styles.headerTitle, { color: colors.headerText }]}>{t('Profile', 'Profil', 'الملف الشخصي')}</Text>
           </View>
         </View>
 
         {/* FLOATING PROFILE CARD & STATS */}
-        <View style={styles.profileCard}>
+        <View style={[styles.profileCard, { backgroundColor: colors.card }]}>
           <TouchableOpacity
             style={styles.avatarWrapper}
             onPress={handleAvatarPress}
@@ -599,32 +619,32 @@ const ProfileScreen = ({ navigation, route }) => {
                </View>
             )}
           </TouchableOpacity>
-          <Text style={styles.userName}>{userName}</Text>
-          <Text style={styles.userEmail}>{userEmail}</Text>
+          <Text style={[styles.userName, { color: colors.text }]}>{userName}</Text>
+          <Text style={[styles.userEmail, { color: colors.textSecondary }]}>{userEmail}</Text>
 
           {/* Quick Stats Dashboard */}
-          <View style={styles.statsContainer}>
+          <View style={[styles.statsContainer, { backgroundColor: colors.surface }]}>
             <View style={styles.statBox}>
-              <Text style={styles.statValue}>⭐ {profileStats.rating}</Text>
-              <Text style={styles.statLabel}>{t('Rating', 'Note', 'تقييم')}</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>⭐ {profileStats.rating}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{t('Rating', 'Note', 'تقييم')}</Text>
             </View>
-            <View style={styles.statDivider} />
+            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
             <View style={styles.statBox}>
-              <Text style={styles.statValue}>💼 {profileStats.jobs}</Text>
-              <Text style={styles.statLabel}>{t('Completed', 'Terminé', 'مكتمل')}</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>💼 {profileStats.jobs}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{t('Completed', 'Terminé', 'مكتمل')}</Text>
             </View>
-            <View style={styles.statDivider} />
+            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
             <View style={styles.statBox}>
-              <Text style={styles.statValue}>🚀 {profileStats.active}</Text>
-              <Text style={styles.statLabel}>{t('Active', 'Actif', 'نشط')}</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>🚀 {profileStats.active}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{t('Active', 'Actif', 'نشط')}</Text>
             </View>
           </View>
         </View>
 
         {/* SECTION : AJOUT DE SERVICE */}
         <View style={styles.menuSection}>
-          <Text style={styles.menuTitle}>{t('Service Provider', 'Prestataire de service', 'مقدم الخدمة')}</Text>
-          <View style={styles.menuGroup}>
+          <Text style={[styles.menuTitle, { color: colors.textSecondary }]}>{t('Service Provider', 'Prestataire de service', 'مقدم الخدمة')}</Text>
+          <View style={[styles.menuGroup, { backgroundColor: colors.card }]}>
             {myServices.map((service, index) => (
               <View key={service.id}>
                 <TouchableOpacity
@@ -636,8 +656,8 @@ const ProfileScreen = ({ navigation, route }) => {
                     <Image source={{ uri: service.avatar || service.image || 'https://randomuser.me/api/portraits/men/1.jpg' }} style={styles.serviceImage} />
                   </TouchableOpacity>
                     <View style={{ marginLeft: 15, flex: 1 }}>
-                      <Text style={styles.menuText}>{service.name}</Text>
-                      <Text style={styles.serviceJobText}>{service.job}</Text>
+                      <Text style={[styles.menuText, { color: colors.text }]}>{service.name}</Text>
+                      <Text style={[styles.serviceJobText, { color: colors.textSecondary }]}>{service.job}</Text>
                     </View>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -650,7 +670,7 @@ const ProfileScreen = ({ navigation, route }) => {
                     <ChevronRight size={20} color="#cbd5e1" />
                   </View>
                 </TouchableOpacity>
-                <View style={styles.menuDivider} />
+                <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
               </View>
             ))}
 
@@ -704,8 +724,8 @@ const ProfileScreen = ({ navigation, route }) => {
 
         {/* PARAMÈTRES DE COMPTE CLASSIC */}
         <View style={styles.menuSection}>
-          <Text style={styles.menuTitle}>{t('Account Settings', 'Paramètres du compte', 'إعدادات الحساب')}</Text>
-          <View style={styles.menuGroup}>
+          <Text style={[styles.menuTitle, { color: colors.textSecondary }]}>{t('Account Settings', 'Paramètres du compte', 'إعدادات الحساب')}</Text>
+          <View style={[styles.menuGroup, { backgroundColor: colors.card }]}>
             <TouchableOpacity 
               style={styles.groupedMenuItem} 
               onPress={() => {
@@ -717,62 +737,48 @@ const ProfileScreen = ({ navigation, route }) => {
                 <View style={[styles.iconBox, { backgroundColor: '#f1f5f9' }]}>
                   <UserIcon size={22} color="#475569" />
                 </View>
-                <Text style={styles.menuText}>{t('Personal Information', 'Informations personnelles', 'المعلومات الشخصية')}</Text>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('Personal Information', 'Informations personnelles', 'المعلومات الشخصية')}</Text>
               </View>
-              <ChevronRight size={20} color="#cbd5e1" />
+              <ChevronRight size={20} color={colors.textMuted} />
             </TouchableOpacity>
 
-            <View style={styles.menuDivider} />
+            <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
 
             <TouchableOpacity style={styles.groupedMenuItem} onPress={() => navigation.navigate('ClientBookings')}>
               <View style={styles.menuLeft}>
                 <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
                   <Briefcase size={22} color="#0284c7" />
                 </View>
-                <Text style={styles.menuText}>{t('Bookings', 'Réservations', 'الحجوزات')}</Text>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('Bookings', 'Réservations', 'الحجوزات')}</Text>
               </View>
-              <ChevronRight size={20} color="#cbd5e1" />
+              <ChevronRight size={20} color={colors.textMuted} />
             </TouchableOpacity>
 
-            <View style={styles.menuDivider} />
+            <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
 
             <TouchableOpacity style={styles.groupedMenuItem} onPress={() => navigation.navigate('PaymentHistory')}>
               <View style={styles.menuLeft}>
                 <View style={[styles.iconBox, { backgroundColor: '#f0fdf4' }]}>
                   <DollarSign size={22} color="#16a34a" />
                 </View>
-                <Text style={styles.menuText}>{t('Payment & History', 'Paiement et Historique', 'الدفع والسجل')}</Text>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('Payment & History', 'Paiement et Historique', 'الدفع والسجل')}</Text>
               </View>
-              <ChevronRight size={20} color="#cbd5e1" />
+              <ChevronRight size={20} color={colors.textMuted} />
             </TouchableOpacity>
 
-            <View style={styles.menuDivider} />
+            <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
 
             <TouchableOpacity style={styles.groupedMenuItem} onPress={() => setLanguageModalVisible(true)}>
               <View style={styles.menuLeft}>
-                <View style={[styles.iconBox, { backgroundColor: '#fef3c7' }]}>
+                <View style={[styles.iconBox, { backgroundColor: isDark ? '#2d2a18' : '#fef3c7' }]}>
                   <Globe size={22} color="#d97706" />
                 </View>
-                <Text style={styles.menuText}>{t('Language Settings', 'Paramètres de langue', 'إعدادات اللغة')}</Text>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('Language Settings', 'Paramètres de langue', 'إعدادات اللغة')}</Text>
               </View>
-              <ChevronRight size={20} color="#cbd5e1" />
+              <ChevronRight size={20} color={colors.textMuted} />
             </TouchableOpacity>
 
-            <View style={styles.menuDivider} />
-
-            <TouchableOpacity style={styles.groupedMenuItem} onPress={() => {
-              toggleTheme(theme === 'light' ? 'dark' : 'light');
-            }}>
-              <View style={styles.menuLeft}>
-                <View style={[styles.iconBox, { backgroundColor: '#e2e8f0' }]}>
-                  <Palette size={22} color="#475569" />
-                </View>
-                <Text style={styles.menuText}>{t('Theme', 'Thème', 'المظهر')} ({theme === 'light' ? t('Light', 'Clair', 'فاتح') : t('Dark', 'Sombre', 'داكن')})</Text>
-              </View>
-              <ChevronRight size={20} color="#cbd5e1" />
-            </TouchableOpacity>
-
-            <View style={styles.menuDivider} />
+            <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
 
             <TouchableOpacity style={styles.groupedMenuItem} onPress={handleShowNotifications}>
               <View style={styles.menuLeft}>
@@ -780,7 +786,7 @@ const ProfileScreen = ({ navigation, route }) => {
                   <Bell size={22} color="#ec4899" />
                   {notifications.length > 0 && <View style={styles.notifBadge} />}
                 </View>
-                <Text style={styles.menuText}>{t('Notifications', 'Notifications', 'الإشعارات')}</Text>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('Notifications', 'Notifications', 'الإشعارات')}</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 {notifications.length > 0 && (
@@ -788,7 +794,7 @@ const ProfileScreen = ({ navigation, route }) => {
                     <Text style={styles.activeNotifCountText}>{notifications.length}</Text>
                   </View>
                 )}
-                <ChevronRight size={20} color="#cbd5e1" />
+                <ChevronRight size={20} color={colors.textMuted} />
               </View>
             </TouchableOpacity>
           </View>
@@ -799,7 +805,7 @@ const ProfileScreen = ({ navigation, route }) => {
           <View style={styles.menuGroup}>
             <TouchableOpacity style={styles.groupedMenuItem} onPress={handleLogout}>
               <View style={styles.menuLeft}>
-                <View style={[styles.iconBox, { backgroundColor: '#fef2f2' }]}>
+                <View style={[styles.iconBox, { backgroundColor: isDark ? '#2d1515' : '#fef2f2' }]}>
                   <LogOut size={22} color="#ef4444" />
                 </View>
                 <Text style={[styles.menuText, { color: '#ef4444', fontWeight: '700' }]}>{t('Logout', 'Déconnexion', 'تسجيل خروج')}</Text>
@@ -818,25 +824,26 @@ const ProfileScreen = ({ navigation, route }) => {
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.dragHandle} />
+          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+            <View style={[styles.dragHandle, { backgroundColor: colors.border }]} />
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>List Your Service</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
-                <X size={20} color="#64748b" />
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{t('List Your Service', 'Lister votre service', 'أضف خدمتك')}</Text>
+              <TouchableOpacity onPress={() => setModalVisible(false)} style={[styles.closeBtn, { backgroundColor: colors.surface }]}>
+                <X size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.label}>Full Name / Business Name</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Full Name / Business Name', 'Nom complet / Nom commercial', 'الاسم الكامل / اسم العمل')}</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text }]}
                 placeholder="e.g. Alex Plumber"
+                placeholderTextColor={colors.textMuted}
                 value={serviceName}
                 onChangeText={setServiceName}
               />
 
-              <Text style={styles.label}>Category <Text style={{ color: '#ef4444' }}>*</Text></Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Category', 'Catégorie', 'الفئة')} <Text style={{ color: '#ef4444' }}>*</Text></Text>
               <TouchableOpacity
                 style={[styles.input, styles.categorySelector]}
                 onPress={() => setShowCategoryPicker(v => !v)}
@@ -865,24 +872,26 @@ const ProfileScreen = ({ navigation, route }) => {
                 </View>
               )}
 
-              <Text style={styles.label}>Job Title (specific role)</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Job Title (specific role)', 'Titre du poste (rôle spécifique)', 'المسمى الوظيفي (الدور المحدد)')}</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text }]}
                 placeholder="e.g. Professional Plumber"
+                placeholderTextColor={colors.textMuted}
                 value={jobTitle}
                 onChangeText={setJobTitle}
               />
 
-              <Text style={styles.label}>Hourly Price (DT/h)</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Hourly Price (DT/h)', 'Prix horaire (DT/h)', 'السعر بالساعة (دت/س)')}</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text }]}
                 placeholder="e.g. 35"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
                 value={hourlyPrice}
                 onChangeText={setHourlyPrice}
               />
 
-              <Text style={styles.label}>Location (City or District)</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Location (City or District)', 'Localisation (Ville ou Quartier)', 'الموقع (المدينة أو الحي)')}</Text>
               <View style={styles.inputWithIconContainer}>
                 <MapPin size={20} color="#94a3b8" style={styles.inputIcon} />
                 <TextInput
@@ -924,10 +933,11 @@ const ProfileScreen = ({ navigation, route }) => {
                 )}
               </ScrollView>
 
-              <Text style={styles.label}>About Your Service</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('About Your Service', 'À propos de votre service', 'حول خدمتك')}</Text>
               <TextInput
-                style={[styles.input, { height: 100 }]}
-                placeholder="Describe your experience and services..."
+                style={[styles.input, { height: 100, backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text }]}
+                placeholder={t('Describe your experience and services...', 'Décrivez votre expérience et vos services...', 'صف تجربتك وخدماتك...')}
+                placeholderTextColor={colors.textMuted}
                 multiline
                 textAlignVertical="top"
                 value={description}
@@ -935,7 +945,7 @@ const ProfileScreen = ({ navigation, route }) => {
               />
 
               <TouchableOpacity style={styles.publishBtn} onPress={handlePublishService} disabled={loading}>
-                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.publishBtnText}>Publish My Service</Text>}
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.publishBtnText}>{t('Publish My Service', 'Publier mon service', 'نشر خدمتي')}</Text>}
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -967,25 +977,26 @@ const ProfileScreen = ({ navigation, route }) => {
         onRequestClose={() => setPersonalInfoModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.dragHandle} />
+          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+            <View style={[styles.dragHandle, { backgroundColor: colors.border }]} />
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Personal Information</Text>
-              <TouchableOpacity onPress={() => setPersonalInfoModalVisible(false)} style={styles.closeBtn}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{t('Personal Information', 'Informations personnelles', 'المعلومات الشخصية')}</Text>
+              <TouchableOpacity onPress={() => setPersonalInfoModalVisible(false)} style={[styles.closeBtn, { backgroundColor: colors.surface }]}>
                 <X size={20} color="#64748b" />
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.label}>Full Name</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Full Name', 'Nom complet', 'الاسم الكامل')}</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text }]}
                 placeholder="Ex: John Doe"
+                placeholderTextColor={colors.textMuted}
                 value={userData.fullName}
                 onChangeText={(txt) => setUserData({ ...userData, fullName: txt })}
               />
 
-              <Text style={styles.label}>Email Address</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Email Address', 'Adresse email', 'البريد الإلكتروني')}</Text>
               <View style={styles.inputWithIconContainer}>
                 <Mail size={20} color="#94a3b8" style={styles.inputIcon} />
                 <TextInput
@@ -996,7 +1007,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 />
               </View>
 
-              <Text style={styles.label}>Phone Number</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Phone Number', 'Numéro de téléphone', 'رقم الهاتف')}</Text>
               <View style={styles.inputWithIconContainer}>
                 <Phone size={20} color="#94a3b8" style={styles.inputIcon} />
                 <TextInput
@@ -1008,7 +1019,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 />
               </View>
 
-              <Text style={styles.label}>Location</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Location', 'Localisation', 'الموقع')}</Text>
               <View style={styles.inputWithIconContainer}>
                 <MapPin size={20} color="#94a3b8" style={styles.inputIcon} />
                 <TextInput
@@ -1019,7 +1030,7 @@ const ProfileScreen = ({ navigation, route }) => {
                 />
               </View>
 
-              <Text style={styles.label}>Region (Governorate)</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Region (Governorate)', 'Région (Gouvernorat)', 'المنطقة (الولاية)')}</Text>
               <TouchableOpacity
                 style={[styles.input, styles.categorySelector]}
                 onPress={() => { setShowRegionPicker(v => !v); setShowCityPicker(false); }}
@@ -1071,10 +1082,11 @@ const ProfileScreen = ({ navigation, route }) => {
                 </>
               )}
 
-              <Text style={styles.label}>Bio / Description</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Bio / Description', 'Bio / Description', 'السيرة الذاتية / الوصف')}</Text>
               <TextInput
-                style={[styles.input, { height: 100 }]}
-                placeholder="Tell us about yourself..."
+                style={[styles.input, { height: 100, backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text }]}
+                placeholder={t('Tell us about yourself...', 'Parlez-nous de vous...', 'أخبرنا عن نفسك...')}
+                placeholderTextColor={colors.textMuted}
                 multiline
                 textAlignVertical="top"
                 value={userData.bio}
@@ -1095,7 +1107,7 @@ const ProfileScreen = ({ navigation, route }) => {
                   <ActivityIndicator color="#fff" />
                 ) : (
                   <Text style={styles.publishBtnText}>
-                    {(initialUserData && JSON.stringify(userData) !== JSON.stringify(initialUserData)) ? 'Save Changes' : 'Close'}
+                    {(initialUserData && JSON.stringify(userData) !== JSON.stringify(initialUserData)) ? t('Save Changes', 'Enregistrer', 'حفظ التغييرات') : t('Close', 'Fermer', 'إغلاق')}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -1106,6 +1118,7 @@ const ProfileScreen = ({ navigation, route }) => {
         </View>
       </Modal>
 
+      {AlertComponent}
       <BottomTabs navigation={navigation} activeTab="Profile" unreadCount={totalUnread} />
 
       {/* Fullscreen Image Viewer */}
@@ -1125,26 +1138,24 @@ const ProfileScreen = ({ navigation, route }) => {
 
       {/* MODAL : SÉLECTION DE LANGUE */}
       <Modal visible={languageModalVisible} transparent animationType="fade" onRequestClose={() => setLanguageModalVisible(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'center', alignItems: 'center' }}>
-          <View style={{ width: '85%', backgroundColor: '#ffffff', borderRadius: 24, overflow: 'hidden' }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>{t('Select Language', 'Choisir la langue', 'اختر اللغة')}</Text>
-              <TouchableOpacity onPress={() => setLanguageModalVisible(false)} style={styles.closeBtn}>
-                <X size={20} color="#64748b" />
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ width: '85%', backgroundColor: colors.card, borderRadius: 24, overflow: 'hidden' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{t('Select Language', 'Choisir la langue', 'اختر اللغة')}</Text>
+              <TouchableOpacity onPress={() => setLanguageModalVisible(false)} style={[styles.closeBtn, { backgroundColor: colors.surface }]}>
+                <X size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
-            <TouchableOpacity style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', flexDirection: 'row', justifyContent: 'space-between' }} onPress={() => { changeLanguage('en'); setLanguageModalVisible(false); }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: language === 'en' ? '#3b82f6' : '#1e293b' }}>English</Text>
-              {language === 'en' && <Check size={20} color="#3b82f6" />}
-            </TouchableOpacity>
-            <TouchableOpacity style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', flexDirection: 'row', justifyContent: 'space-between' }} onPress={() => { changeLanguage('fr'); setLanguageModalVisible(false); }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: language === 'fr' ? '#3b82f6' : '#1e293b' }}>Français</Text>
-              {language === 'fr' && <Check size={20} color="#3b82f6" />}
-            </TouchableOpacity>
-            <TouchableOpacity style={{ padding: 20, flexDirection: 'row', justifyContent: 'space-between' }} onPress={() => { changeLanguage('ar'); setLanguageModalVisible(false); }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: language === 'ar' ? '#3b82f6' : '#1e293b' }}>العربية</Text>
-              {language === 'ar' && <Check size={20} color="#3b82f6" />}
-            </TouchableOpacity>
+            {[{ code: 'en', label: 'English 🇬🇧' }, { code: 'fr', label: 'Français 🇫🇷' }, { code: 'ar', label: 'العربية 🇹🇳' }].map((lang, idx, arr) => (
+              <TouchableOpacity
+                key={lang.code}
+                style={{ padding: 20, borderBottomWidth: idx < arr.length - 1 ? 1 : 0, borderBottomColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: language === lang.code ? colors.accentLight : 'transparent' }}
+                onPress={() => { changeLanguage(lang.code); setLanguageModalVisible(false); }}
+              >
+                <Text style={{ fontSize: 16, fontWeight: '600', color: language === lang.code ? colors.accent : colors.text }}>{lang.label}</Text>
+                {language === lang.code && <Check size={20} color={colors.accent} />}
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
       </Modal>
@@ -1154,7 +1165,7 @@ const ProfileScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f1f5f9' },
+  container: { flex: 1 },
   headerBackground: { backgroundColor: '#2563eb', paddingTop: 20, paddingBottom: 60, paddingHorizontal: 20, borderBottomLeftRadius: 40, borderBottomRightRadius: 40 },
   headerContent: { alignItems: 'center', marginVertical: 10 },
   headerTitle: { color: '#ffffff', fontSize: 20, fontWeight: '700', letterSpacing: 0.5 },

@@ -1,15 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Dimensions } from 'react-native';
+import React, { useState, useEffect, useContext } from 'react';
+import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions } from 'react-native';
 import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { useCustomAlert } from '../src/components/CustomAlert';
+import { AppContext } from '../src/context/AppContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const ProfileDetailScreen = ({ route, navigation }) => {
   const { pro } = route.params;
   const isOwner = auth.currentUser?.uid === pro.userId;
+  const { t, colors } = useContext(AppContext);
+  const { showAlert, AlertComponent } = useCustomAlert();
 
   // Reviews State
   const [reviews, setReviews] = useState([]);
@@ -140,7 +144,12 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
   const handleSubmitReview = async () => {
     if (!commentInput.trim()) {
-      Alert.alert('Error', 'Please write a comment before submitting.');
+      showAlert({
+        type: 'warning',
+        title: t('Missing Comment', 'Commentaire manquant', 'تعليق مفقود'),
+        message: t('Please write a comment before submitting.', 'Veuillez écrire un commentaire avant de soumettre.', 'يرجى كتابة تعليق قبل الإرسال.'),
+        buttons: [{ text: 'OK' }]
+      });
       return;
     }
 
@@ -171,12 +180,14 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         await updateDoc(doc(db, 'professionals', pro.id), { rating: newAverage });
       }
 
-      Alert.alert('Success', 'Thank you for your review!');
-      setModalVisible(false);
-      setCommentInput('');
-      setRatingInput(5);
+      showAlert({
+        type: 'success',
+        title: t('Thank You! ⭐', 'Merci! ⭐', 'شكراً لك! ⭐'),
+        message: t('Your review has been submitted successfully.', 'Votre avis a été soumis avec succès.', 'تم إرسال تقييمك بنجاح.'),
+        buttons: [{ text: 'OK', onPress: () => { setModalVisible(false); setCommentInput(''); setRatingInput(5); } }]
+      });
     } catch (error) {
-      Alert.alert('Error', error.message);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
     } finally {
       setSubmitting(false);
     }
@@ -185,12 +196,22 @@ const ProfileDetailScreen = ({ route, navigation }) => {
   const handleStartChat = async () => {
     const currentUser = auth.currentUser;
     if (!currentUser) {
-      Alert.alert("Authentication Required", "Please log in to chat.");
+      showAlert({
+        type: 'warning',
+        title: t('Login Required', 'Connexion requise', 'تسجيل الدخول مطلوب'),
+        message: t('Please log in to start a chat.', 'Veuillez vous connecter pour démarrer un chat.', 'يرجى تسجيل الدخول لبدء محادثة.'),
+        buttons: [{ text: 'OK' }]
+      });
       return;
     }
 
     if (isOwner) {
-      Alert.alert("Action Not Allowed", "You cannot chat with yourself.");
+      showAlert({
+        type: 'info',
+        title: t('Not Allowed', 'Non autorisé', 'غير مسموح'),
+        message: t('You cannot chat with yourself.', 'Vous ne pouvez pas discuter avec vous-même.', 'لا يمكنك محادثة نفسك.'),
+        buttons: [{ text: 'OK' }]
+      });
       return;
     }
 
@@ -234,10 +255,14 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         } 
       });
     } catch (error) {
-      console.error("Chat init error:", error);
-      Alert.alert("Error", "Could not start chat: " + error.message);
+      console.error('Chat init error:', error);
+      showAlert({
+        type: 'error',
+        title: t('Error', 'Erreur', 'خطأ'),
+        message: t('Could not start chat: ', 'Impossible de démarrer le chat: ', 'تعذر بدء المحادثة: ') + error.message,
+        buttons: [{ text: 'OK' }]
+      });
     }
-
   };
 
   // Helper component to render stars
@@ -263,12 +288,13 @@ const ProfileDetailScreen = ({ route, navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <ChevronLeft size={28} color="#1e293b" />
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      {AlertComponent}
+      <View style={[styles.header, { backgroundColor: colors.bg }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backButton, { backgroundColor: colors.card }]}>
+          <ChevronLeft size={28} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profile</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Profile', 'Profil', 'الملف الشخصي')}</Text>
         {!isOwner ? (
           <TouchableOpacity onPress={toggleFavorite} style={styles.backButton}>
             <Heart size={24} color={isFavorite ? "#ef4444" : "#cbd5e1"} fill={isFavorite ? "#ef4444" : "transparent"} />
@@ -296,35 +322,35 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           </View>
         </View>
 
-        <View style={styles.statsContainer}>
+        <View style={[styles.statsContainer, { backgroundColor: colors.card }]}>
           <View style={styles.statBox}>
             <Clock size={24} color="#3b82f6" />
-            <Text style={styles.statValue}>100%</Text>
-            <Text style={styles.statLabel}>Response</Text>
+            <Text style={[styles.statValue, { color: colors.text }]}>100%</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>{t('Response', 'Réponse', 'الاستجابة')}</Text>
           </View>
           <View style={[styles.statBox, styles.statBorder]}>
             <MapPin size={24} color="#3b82f6" />
-            <Text style={styles.statValue}>{pro.city || pro.location || "N/A"}</Text>
-            <Text style={styles.statLabel}>Location</Text>
+            <Text style={[styles.statValue, { color: colors.text }]}>{pro.city || pro.location || 'N/A'}</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>{t('Location', 'Lieu', 'الموقع')}</Text>
           </View>
           <View style={styles.statBox}>
             <MessageCircle size={24} color="#3b82f6" />
-            <Text style={styles.statValue}>Fast</Text>
-            <Text style={styles.statLabel}>Replies</Text>
+            <Text style={[styles.statValue, { color: colors.text }]}>{t('Fast', 'Rapide', 'سريع')}</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>{t('Replies', 'Réponses', 'الردود')}</Text>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>About Me</Text>
-          <Text style={styles.aboutText}>
-            {pro.description ? pro.description : `Hello, my name is ${pro.name}. I am a very dedicated ${pro.job || 'professional'}. I have years of experience providing top-quality service. Customer satisfaction is my highest priority!`}
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('About Me', 'À propos de moi', 'عني')}</Text>
+          <Text style={[styles.aboutText, { color: colors.textSecondary }]}>
+            {pro.description ? pro.description : `${t('Hello, my name is', 'Bonjour, je m\'appelle', 'مرحبا، اسمي')} ${pro.name}. ${t('I am a dedicated', 'Je suis un', 'أنا')} ${pro.job || t('professional', 'professionnel', 'محترف')}.`}
           </Text>
         </View>
 
         {/* Service Photos Gallery with Reactions */}
         {serviceImages.length > 0 && (
           <View style={[styles.section, { marginTop: 30 }]}>
-            <Text style={styles.sectionTitle}>Service Photos ({serviceImages.length})</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('Service Photos', 'Photos de service', 'صور الخدمة')} ({serviceImages.length})</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
               {serviceImages.map((img, idx) => {
                 const reaction = imageReactions[idx] || { count: 0, users: [] };
@@ -359,10 +385,10 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         {/* Dynamic Reviews Section */}
         <View style={[styles.section, { marginTop: 40 }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
-            <Text style={styles.sectionTitle}>Reviews ({reviews.length})</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('Reviews', 'Avis', 'التقييمات')} ({reviews.length})</Text>
             {!isOwner && (
               <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.writeReviewBtn}>
-                <Text style={styles.writeReviewText}>Write a Review</Text>
+                <Text style={styles.writeReviewText}>{t('Write a Review', 'Écrire un avis', 'اكتب تقييماً')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -387,7 +413,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
             ))
           ) : (
             <View style={styles.emptyReviews}>
-              <Text style={{ color: '#94a3b8', fontSize: 14 }}>No reviews yet. Be the first to review!</Text>
+              <Text style={{ color: '#94a3b8', fontSize: 14 }}>{t('No reviews yet. Be the first!', 'Pas encore d\'avis. Soyez le premier!', 'لا توجد تقييمات بعد. كن الأول!')}</Text>
             </View>
           )}
         </View>
@@ -408,11 +434,11 @@ const ProfileDetailScreen = ({ route, navigation }) => {
             style={styles.payBtn} 
             onPress={() => navigation.navigate('Payment', { pro })}
           >
-            <Text style={styles.payText}>Pay {pro.price} DT</Text>
+            <Text style={styles.payText}>{t('Pay', 'Payer', 'دفع')} {pro.price} DT</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.bookBtn} onPress={() => navigation.navigate('Booking', { pro })}>
-            <Text style={styles.bookText}>Book Now</Text>
+            <Text style={styles.bookText}>{t('Book Now', 'Réserver', 'احجز الآن')}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -421,19 +447,19 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Rate {pro.name}</Text>
+        <View style={styles.modalHeader}>
+          <Text style={styles.modalTitle}>{t('Rate', 'Évaluer', 'تقييم')} {pro.name}</Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
                 <X size={24} color="#64748b" />
               </TouchableOpacity>
             </View>
 
             <View style={styles.starSelection}>
-              <Text style={{ fontSize: 16, color: '#475569', marginBottom: 15 }}>Tap to rate:</Text>
+              <Text style={{ fontSize: 16, color: '#475569', marginBottom: 15 }}>{t('Tap to rate:', 'Appuyez pour évaluer:', 'اضغط للتقييم:')}</Text>
               {renderStars(ratingInput, 32, true)}
             </View>
 
-            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#1e293b', marginTop: 20, marginBottom: 8 }}>Your Comment</Text>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#1e293b', marginTop: 20, marginBottom: 8 }}>{t('Your Comment', 'Votre commentaire', 'تعليقك')}</Text>
             <TextInput
               style={styles.textInput}
               placeholder="What was your experience like?"
@@ -444,7 +470,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
             />
 
             <TouchableOpacity style={styles.submitReviewBtn} onPress={handleSubmitReview} disabled={submitting}>
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitReviewText}>Submit Review</Text>}
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitReviewText}>{t('Submit Review', 'Soumettre l\'avis', 'إرسال التقييم')}</Text>}
             </TouchableOpacity>
           </KeyboardAvoidingView>
         </View>
@@ -469,7 +495,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
+  container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 10 },
   backButton: { padding: 10, backgroundColor: '#fff', borderRadius: 15, elevation: 2 },
   headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#1e293b' },
