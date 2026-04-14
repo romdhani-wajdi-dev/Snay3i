@@ -157,7 +157,7 @@ const ManageServiceScreen = ({ navigation }) => {
     }, (error) => {
       console.error("ManageService: Bookings snapshot error:", error);
       if (error.code === 'permission-denied') {
-        Alert.alert("Permission Error", "Could not load bookings. Check your Firestore Rules.");
+        showAlert({ type: 'error', title: t("Permission Error", "Erreur de permission", "خطأ في الإذن"), message: t("Could not load bookings. Check your Firestore Rules.", "Impossible de charger les réservations. Vérifiez vos règles Firestore.", "تعذر تحميل الحجوزات. تحقق من قواعد Firestore الخاصة بك."), buttons: [{ text: 'OK' }] });
       }
       setLoading(false);
       setRefreshing(false);
@@ -172,7 +172,7 @@ const ManageServiceScreen = ({ navigation }) => {
     }, (error) => {
       console.error("ManageService: Services snapshot error:", error);
       if (error.code === 'permission-denied') {
-        Alert.alert("Permission Error", "Could not load your services. Check your Firestore Rules.");
+        showAlert({ type: 'error', title: t("Permission Error", "Erreur de permission", "خطأ في الإذن"), message: t("Could not load your services. Check your Firestore Rules.", "Impossible de charger vos services. Vérifiez vos règles Firestore.", "تعذر تحميل خدماتك. تحقق من قواعد Firestore الخاصة بك."), buttons: [{ text: 'OK' }] });
       }
       setLoading(false);
     });
@@ -426,11 +426,11 @@ const ManageServiceScreen = ({ navigation }) => {
 
   const getStatusStyle = (status) => {
     switch (status) {
-      case 'accepted': return { label: 'Accepted', bg: '#dcfce7', text: '#166534' };
-      case 'rejected': return { label: 'Rejected', bg: '#fee2e2', text: '#991b1b' };
-      case 'cancelled_by_pro': return { label: 'Cancelled', bg: '#fef2f2', text: '#ef4444' };
-      case 'completed': return { label: 'Done', bg: '#dcfce7', text: '#15803d' };
-      default: return { label: 'Pending', bg: '#fef3c7', text: '#92400e' };
+      case 'accepted': return { label: t('Accepted', 'Accepté', 'تم القبول'), bg: '#dcfce7', text: '#166534' };
+      case 'rejected': return { label: t('Rejected', 'Refusé', 'مرفوض'), bg: '#fee2e2', text: '#991b1b' };
+      case 'cancelled_by_pro': return { label: t('Cancelled', 'Annulé', 'ملغى'), bg: '#fef2f2', text: '#ef4444' };
+      case 'completed': return { label: t('Done', 'Terminé', 'مكتمل'), bg: '#dcfce7', text: '#15803d' };
+      default: return { label: t('Pending', 'En attente', 'قيد الانتظار'), bg: '#fef3c7', text: '#92400e' };
     }
   };
 
@@ -446,15 +446,17 @@ const ManageServiceScreen = ({ navigation }) => {
              newFulls = newFulls.filter(d => d !== selectedDate);
         }
         await setDoc(doc(db, 'users', user.uid), { unavailableDates: newDates, fullDates: newFulls }, { merge: true });
-        Alert.alert("Success", `Marked ${selectedDate} as Available.`);
+        showAlert({ type: 'success', title: t("Success", "Succès", "نجاح"), message: t(`Marked ${selectedDate} as Available.`, `Marqué ${selectedDate} comme disponible.`, `تم تحديد ${selectedDate} كمتاح.`), buttons: [{ text: 'OK' }] });
       } else {
-        const label = markAsFull ? 'Full' : 'Day Off';
-        Alert.alert(
-          `Mark as ${label}?`,
-          `Do you want to cancel all existing bookings for ${selectedDate} and send an apology to those clients?`,
-          [
+        const labelText = markAsFull ? t('Full', 'Complet', 'ممتلئ') : t('Day Off', 'Jour de congé', 'يوم عطلة');
+        showAlert({
+          type: 'warning',
+          title: t(`Mark as ${labelText}?`, `Marquer comme ${labelText}?`, `تحديد كـ ${labelText}؟`),
+          message: t(`Do you want to cancel all existing bookings for ${selectedDate} and send an apology to those clients?`, `Voulez-vous annuler toutes les réservations existantes pour le ${selectedDate} et envoyer des excuses à ces clients?`, `هل تريد إلغاء جميع الحجوزات الحالية لـ ${selectedDate} وإرسال اعتذار لهؤلاء العملاء؟`),
+          buttons: [
             {
-               text: 'No, just mark unavailable',
+               text: t('No, just mark unavailable', 'Non, juste marquer indisponible', 'لا، فقط حدده كغير متاح'),
+               style: 'cancel',
                onPress: async () => {
                   newDates.push(selectedDate);
                   if (markAsFull) newFulls.push(selectedDate);
@@ -462,7 +464,7 @@ const ManageServiceScreen = ({ navigation }) => {
                }
             },
             {
-               text: 'Yes, Cancel All',
+               text: t('Yes, Cancel All', 'Oui, tout annuler', 'نعم، إلغاء الكل'),
                style: 'destructive',
                onPress: async () => {
                   newDates.push(selectedDate);
@@ -477,11 +479,11 @@ const ManageServiceScreen = ({ navigation }) => {
                }
             }
           ]
-        );
+        });
       }
     } catch (e) {
       console.error(e);
-      Alert.alert("Error", "Could not update availability.");
+      showAlert({ type: 'error', title: t("Error", "Erreur", "خطأ"), message: t("Could not update availability.", "Impossible de mettre à jour la disponibilité.", "تعذر تحديث التوفر."), buttons: [{ text: 'OK' }] });
     }
   };
 
@@ -529,7 +531,7 @@ const ManageServiceScreen = ({ navigation }) => {
               <Calendar size={20} color="#fff" />
             </View>
             <Text style={styles.statValue}>{todayBookings.length}</Text>
-            <Text style={styles.statLabel}>Today</Text>
+            <Text style={styles.statLabel}>{t('Today', "Aujourd'hui", 'اليوم')}</Text>
           </View>
 
           <View style={[styles.statCard, { backgroundColor: '#f0fdf4' }]}>
@@ -537,7 +539,7 @@ const ManageServiceScreen = ({ navigation }) => {
               <DollarSign size={20} color="#fff" />
             </View>
             <Text style={styles.statValue}>{totalEarned} DT</Text>
-            <Text style={styles.statLabel}>Total Earned</Text>
+            <Text style={styles.statLabel}>{t('Total Earned', 'Total gagné', 'إجمالي الأرباح')}</Text>
           </View>
 
           <View style={[styles.statCard, { backgroundColor: '#fef3c7' }]}>
@@ -545,7 +547,7 @@ const ManageServiceScreen = ({ navigation }) => {
               <Star size={20} color="#fff" />
             </View>
             <Text style={styles.statValue}>{acceptanceRate}%</Text>
-            <Text style={styles.statLabel}>Accept Rate</Text>
+            <Text style={styles.statLabel}>{t('Accept Rate', "Taux d'acceptation", 'معدل القبول')}</Text>
           </View>
 
           <View style={[styles.statCard, { backgroundColor: '#fdf2f8' }]}>
@@ -553,7 +555,7 @@ const ManageServiceScreen = ({ navigation }) => {
               <Briefcase size={20} color="#fff" />
             </View>
             <Text style={styles.statValue}>{myServices.length}</Text>
-            <Text style={styles.statLabel}>Services</Text>
+            <Text style={styles.statLabel}>{t('Services', 'Services', 'الخدمات')}</Text>
           </View>
 
           <View style={[styles.statCard, { backgroundColor: '#f5f3ff' }]}>
@@ -561,7 +563,7 @@ const ManageServiceScreen = ({ navigation }) => {
               <Users size={20} color="#fff" />
             </View>
             <Text style={styles.statValue}>{bookings.length}</Text>
-            <Text style={styles.statLabel}>All Bookings</Text>
+            <Text style={styles.statLabel}>{t('All Bookings', 'Toutes les réserv.', 'كل الحجوزات')}</Text>
           </View>
         </ScrollView>
 
@@ -578,7 +580,7 @@ const ManageServiceScreen = ({ navigation }) => {
                   onPress={() => setEarningsPeriod(p)}
                 >
                   <Text style={[styles.periodTabText, earningsPeriod === p && styles.periodTabTextActive]}>
-                    {p.charAt(0).toUpperCase() + p.slice(1)}
+                    {p === 'daily' ? t('Daily', 'Quotidien', 'يومي') : p === 'weekly' ? t('Weekly', 'Hebdomadaire', 'أسبوعي') : t('Monthly', 'Mensuel', 'شهري')}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -605,7 +607,7 @@ const ManageServiceScreen = ({ navigation }) => {
               </View>
             </View>
             <Text style={styles.earningsSubtext}>
-              vs previous {earningsPeriod === 'daily' ? 'day' : earningsPeriod === 'weekly' ? 'week' : 'month'}
+              {t('vs previous ', 'vs ', 'مقارنة بـ ')}{earningsPeriod === 'daily' ? t('day', 'jour', 'اليوم السابق') : earningsPeriod === 'weekly' ? t('week', 'semaine', 'الأسبوع السابق') : t('month', 'mois', 'الشهر السابق')}
             </Text>
 
             {/* Progress Bar */}
@@ -636,8 +638,8 @@ const ManageServiceScreen = ({ navigation }) => {
           {todayBookings.length === 0 ? (
             <View style={styles.emptyState}>
               <AlertCircle size={48} color="#cbd5e1" />
-              <Text style={styles.emptyTitle}>No bookings today</Text>
-              <Text style={styles.emptySubtext}>Enjoy your free time! Check back later for new requests.</Text>
+              <Text style={styles.emptyTitle}>{t('No bookings today', "Aucune réservation aujourd'hui", 'لا توجد حجوزات اليوم')}</Text>
+              <Text style={styles.emptySubtext}>{t('Enjoy your free time! Check back later for new requests.', 'Profitez de votre temps libre! Revenez plus tard pour de nouvelles demandes.', 'استمتع بوقتك! عد لاحقًا للطلبات الجديدة.')}</Text>
             </View>
           ) : (
             todayBookings.map((booking) => {
@@ -646,8 +648,8 @@ const ManageServiceScreen = ({ navigation }) => {
                 <View key={booking.id} style={styles.bookingCard}>
                   <View style={styles.bookingHeader}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.bookingClient}>{booking.userName || 'Client'}</Text>
-                      <Text style={styles.bookingService}>{booking.proName || 'Service'}</Text>
+                      <Text style={styles.bookingClient}>{booking.userName || t('Client', 'Client', 'العميل')}</Text>
+                      <Text style={styles.bookingService}>{booking.proName || t('Service', 'Service', 'الخدمة')}</Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
                       <Text style={[styles.statusText, { color: status.text }]}>{status.label}</Text>
@@ -657,7 +659,7 @@ const ManageServiceScreen = ({ navigation }) => {
                   <View style={styles.bookingDetails}>
                     <View style={styles.bookingDetail}>
                       <Clock size={14} color="#64748b" />
-                      <Text style={styles.bookingDetailText}>{booking.slot || 'TBD'}</Text>
+                      <Text style={styles.bookingDetailText}>{booking.slot || t('TBD', 'À déterminer', 'يُحدد لاحقًا')}</Text>
                     </View>
                     <View style={styles.bookingDetail}>
                       <DollarSign size={14} color="#64748b" />
@@ -675,7 +677,7 @@ const ManageServiceScreen = ({ navigation }) => {
                       onPress={() => navigation.navigate('Map', { booking })}
                     >
                       <MapPin size={18} color="#3b82f6" />
-                      <Text style={styles.mapBtnText}>View on Map</Text>
+                      <Text style={styles.mapBtnText}>{t('View on Map', 'Voir sur la carte', 'عرض على الخريطة')}</Text>
                     </TouchableOpacity>
                   ) : null}
 
@@ -686,14 +688,14 @@ const ManageServiceScreen = ({ navigation }) => {
                         onPress={() => handleAction(booking, 'accepted')}
                       >
                         <CheckCircle2 size={18} color="#fff" />
-                        <Text style={styles.actionBtnText}>Accept</Text>
+                        <Text style={styles.actionBtnText}>{t('Accept', 'Accepter', 'قبول')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.actionBtn, styles.rejectBtn]}
                         onPress={() => handleAction(booking, 'rejected')}
                       >
                         <XCircle size={18} color="#fff" />
-                        <Text style={styles.actionBtnText}>Reject</Text>
+                        <Text style={styles.actionBtnText}>{t('Reject', 'Refuser', 'رفض')}</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -701,13 +703,18 @@ const ManageServiceScreen = ({ navigation }) => {
                     <View style={[styles.actionRow, { marginTop: 10 }]}>
                       <TouchableOpacity
                         style={[styles.actionBtn, { backgroundColor: '#fee2e2', borderColor: '#ef4444', borderWidth: 1 }]}
-                        onPress={() => Alert.alert('Cancel Booking', 'Are you sure you want to cancel this booking and notify the client?', [
-                           { text: 'No' },
-                           { text: 'Yes, Cancel', style: 'destructive', onPress: () => handleAction(booking, 'cancelled_by_pro', true) }
-                        ])}
+                        onPress={() => showAlert({
+                           type: 'warning',
+                           title: t('Cancel Booking', 'Annuler la réservation', 'إلغاء الحجز'),
+                           message: t('Are you sure you want to cancel this booking and notify the client?', 'Êtes-vous sûr de vouloir annuler cette réservation et de prévenir le client?', 'هل أنت متأكد أنك تريد إلغاء هذا الحجز وإبلاغ العميل؟'),
+                           buttons: [
+                              { text: t('No', 'Non', 'لا'), style: 'cancel' },
+                              { text: t('Yes, Cancel', 'Oui, annuler', 'نعم، إلغاء'), style: 'destructive', onPress: () => handleAction(booking, 'cancelled_by_pro', true) }
+                           ]
+                        })}
                       >
                         <AlertCircle size={18} color="#ef4444" />
-                        <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>Cancel Accepted Booking</Text>
+                        <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel Accepted Booking', 'Annuler la réservation', 'إلغاء الحجز المقبول')}</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -716,7 +723,7 @@ const ManageServiceScreen = ({ navigation }) => {
                         setSelectedBookingDetails(booking);
                         setDetailsModalVisible(true);
                   }}>
-                      <Text style={styles.viewBtnText}>View Details / Picture</Text>
+                      <Text style={styles.viewBtnText}>{t('View Details / Picture', 'Voir les détails / image', 'عرض التفاصيل / الصورة')}</Text>
                   </TouchableOpacity>
                 </View>
               );
@@ -794,7 +801,7 @@ const ManageServiceScreen = ({ navigation }) => {
                   onPress={() => toggleDayOffState(false)}
                 >
                   <Text style={{ color: unavailableDates.includes(selectedDate) ? '#fff' : '#475569', fontSize: 11, fontWeight: '600' }}>
-                    {unavailableDates.includes(selectedDate) ? 'Available' : 'Day Off'}
+                    {unavailableDates.includes(selectedDate) ? t('Available', 'Disponible', 'متاح') : t('Day Off', 'Jour de congé', 'يوم عطلة')}
                   </Text>
                 </TouchableOpacity>
 
@@ -805,7 +812,7 @@ const ManageServiceScreen = ({ navigation }) => {
                     }}
                     onPress={() => toggleDayOffState(true)}
                   >
-                    <Text style={{ color: '#d97706', fontSize: 11, fontWeight: '600' }}>Full</Text>
+                    <Text style={{ color: '#d97706', fontSize: 11, fontWeight: '600' }}>{t('Full', 'Complet', 'ممتلئ')}</Text>
                   </TouchableOpacity>
                 )}
             </View>
@@ -814,7 +821,7 @@ const ManageServiceScreen = ({ navigation }) => {
           {selectedDateBookings.length === 0 ? (
             <View style={styles.emptyStateSmall}>
               <Calendar size={32} color="#cbd5e1" />
-              <Text style={styles.emptySmallText}>No bookings for this date</Text>
+              <Text style={styles.emptySmallText}>{t('No bookings for this date', 'Aucune réservation pour cette date', 'لا توجد حجوزات في هذا التاريخ')}</Text>
             </View>
           ) : (
             selectedDateBookings.map((booking) => {
@@ -822,7 +829,7 @@ const ManageServiceScreen = ({ navigation }) => {
               return (
                 <View key={booking.id} style={styles.bookingCardCompact}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.bookingClient}>{booking.userName || 'Client'}</Text>
+                    <Text style={styles.bookingClient}>{booking.userName || t('Client', 'Client', 'العميل')}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
                       <Clock size={12} color="#94a3b8" />
                       <Text style={[styles.bookingDetailText, { marginLeft: 4 }]}>{booking.slot}</Text>
@@ -840,11 +847,11 @@ const ManageServiceScreen = ({ navigation }) => {
 
         {/* ═══════ SERVICES SUMMARY ═══════ */}
         <View style={[styles.section, { marginBottom: 40 }]}>
-          <Text style={styles.sectionTitle}>🛠️ Your Services</Text>
+          <Text style={styles.sectionTitle}>🛠️ {t('Your Services', 'Vos services', 'خدماتك')}</Text>
           {myServices.length === 0 ? (
             <View style={styles.emptyStateSmall}>
               <Briefcase size={32} color="#cbd5e1" />
-              <Text style={styles.emptySmallText}>No services yet. Add one from your Profile!</Text>
+              <Text style={styles.emptySmallText}>{t('No services yet. Add one from your Profile!', 'Aucun service pour le moment. Ajoutez-en un depuis votre profil !', 'لا توجد خدمات بعد. أضف واحدة من ملفك الشخصي!')}</Text>
             </View>
           ) : (
             myServices.map((svc) => {
@@ -868,8 +875,8 @@ const ManageServiceScreen = ({ navigation }) => {
                     <Text style={styles.serviceCategory}>{svc.category} · {svc.price} DT/h</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.serviceBookingCount}>{svcBookings.length} bookings</Text>
-                    <Text style={styles.serviceEarned}>{svcEarned} DT earned</Text>
+                    <Text style={styles.serviceBookingCount}>{svcBookings.length} {t('bookings', 'réservations', 'حجوزات')}</Text>
+                    <Text style={styles.serviceEarned}>{svcEarned} {t('DT earned', 'DT gagnés', 'دينار مكتسب')}</Text>
                   </View>
                 </View>
               );
@@ -896,7 +903,7 @@ const ManageServiceScreen = ({ navigation }) => {
                <TouchableOpacity onPress={() => setDetailsModalVisible(false)}>
                   <ChevronLeft size={28} color="#1e293b" />
                </TouchableOpacity>
-               <Text style={styles.headerTitle}>Booking Details</Text>
+               <Text style={styles.headerTitle}>{t('Booking Details', 'Détails de la réservation', 'تفاصيل الحجز')}</Text>
                <View style={{width: 28}} />
             </View>
             <ScrollView contentContainerStyle={{padding: 20}}>
@@ -904,17 +911,17 @@ const ManageServiceScreen = ({ navigation }) => {
                    <Image source={{uri: selectedBookingDetails.imageUri}} style={{width: '100%', height: 250, borderRadius: 15, marginBottom: 20}} />
                 )}
                 <View style={styles.inputCard}>
-                    <Text style={{fontWeight: 'bold', fontSize: 16, marginBottom: 10, color: '#1e293b'}}>Mission Description</Text>
+                    <Text style={{fontWeight: 'bold', fontSize: 16, marginBottom: 10, color: '#1e293b'}}>{t('Mission Description', 'Description de la mission', 'وصف المهمة')}</Text>
                     <Text style={{color: '#475569', fontSize: 15, lineHeight: 22}}>
-                        {selectedBookingDetails?.description || "No description provided."}
+                        {selectedBookingDetails?.description || t('No description provided.', 'Aucune description fournie.', 'لم يتم تقديم وصف.')}
                     </Text>
                 </View>
                 <View style={styles.inputCard}>
-                    <Text style={{fontWeight: 'bold', fontSize: 16, marginBottom: 10, color: '#1e293b'}}>Location Details</Text>
+                    <Text style={{fontWeight: 'bold', fontSize: 16, marginBottom: 10, color: '#1e293b'}}>{t('Location Details', "Détails de l'emplacement", 'تفاصيل الموقع')}</Text>
                     {selectedBookingDetails?.lat ? (
-                       <Text style={{color: '#475569', fontSize: 15}}>Provided (Lat: {selectedBookingDetails.lat}, Lng: {selectedBookingDetails.lng})</Text>
+                       <Text style={{color: '#475569', fontSize: 15}}>{t('Provided', 'Fourni', 'مُقدم')} (Lat: {selectedBookingDetails.lat}, Lng: {selectedBookingDetails.lng})</Text>
                     ) : (
-                       <Text style={{color: '#475569', fontSize: 15}}>No coordinate location provided (Skipped).</Text>
+                       <Text style={{color: '#475569', fontSize: 15}}>{t('No coordinate location provided (Skipped).', 'Aucune coordonnée fournie (Ignoré).', 'لم يتم توفير موقع الإحداثيات (تم التخطي).')}</Text>
                     )}
                 </View>
             </ScrollView>

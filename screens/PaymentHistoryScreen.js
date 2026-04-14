@@ -4,12 +4,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft, TrendingUp, TrendingDown, DollarSign, Calendar, CreditCard, ArrowUpRight, ArrowDownLeft } from 'lucide-react-native';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../src/config/firebase';
+import { AppContext } from '../src/context/AppContext';
+import { useContext } from 'react';
 
 const PaymentHistoryScreen = ({ navigation }) => {
   const [activeTab, setActiveTab] = useState('income'); // income | expenses
   const [income, setIncome] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { t } = useContext(AppContext);
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -69,7 +72,7 @@ const PaymentHistoryScreen = ({ navigation }) => {
           <Text style={[styles.transactionAmount, { color: isIncome ? '#16a34a' : '#ef4444' }]}>
             {isIncome ? '+' : '-'}{item.price} DT
           </Text>
-          <Text style={styles.transactionStatus}>Completed</Text>
+          <Text style={styles.transactionStatus}>{t('Completed', 'Terminé', 'مكتمل')}</Text>
         </View>
       </View>
     );
@@ -82,7 +85,7 @@ const PaymentHistoryScreen = ({ navigation }) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <ChevronLeft size={28} color="#1e293b" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Financial History</Text>
+        <Text style={styles.headerTitle}>{t('Financial History', 'Historique Financier', 'التاريخ المالي')}</Text>
         <TouchableOpacity style={styles.backBtn}>
           <CreditCard size={20} color="#1e293b" />
         </TouchableOpacity>
@@ -91,19 +94,19 @@ const PaymentHistoryScreen = ({ navigation }) => {
       {/* Summary Section */}
       <View style={styles.summaryContainer}>
         <View style={styles.summaryBox}>
-          <Text style={styles.summaryLabel}>Total Income</Text>
+          <Text style={styles.summaryLabel}>{t('Total Income', 'Revenu Total', 'إجمالي الدخل')}</Text>
           <Text style={[styles.summaryValue, { color: '#16a34a' }]}>{totalIncome.toFixed(2)} DT</Text>
           <View style={styles.summaryBadge}>
             <TrendingUp size={12} color="#16a34a" />
-            <Text style={styles.summaryBadgeText}>Received</Text>
+            <Text style={styles.summaryBadgeText}>{t('Received', 'Reçu', 'مستلم')}</Text>
           </View>
         </View>
         <View style={styles.summaryBox}>
-          <Text style={styles.summaryLabel}>Total Spent</Text>
+          <Text style={styles.summaryLabel}>{t('Total Spent', 'Total Dépensé', 'إجمالي الإنفاق')}</Text>
           <Text style={[styles.summaryValue, { color: '#ef4444' }]}>{totalExpenses.toFixed(2)} DT</Text>
           <View style={[styles.summaryBadge, { backgroundColor: '#fef2f2' }]}>
             <TrendingDown size={12} color="#ef4444" />
-            <Text style={[styles.summaryBadgeText, { color: '#ef4444' }]}>Sent</Text>
+            <Text style={[styles.summaryBadgeText, { color: '#ef4444' }]}>{t('Sent', 'Envoyé', 'مُرسل')}</Text>
           </View>
         </View>
       </View>
@@ -114,13 +117,13 @@ const PaymentHistoryScreen = ({ navigation }) => {
           style={[styles.tab, activeTab === 'income' && styles.tabActive]}
           onPress={() => setActiveTab('income')}
         >
-          <Text style={[styles.tabText, activeTab === 'income' && styles.tabTextActive]}>Money Received</Text>
+          <Text style={[styles.tabText, activeTab === 'income' && styles.tabTextActive]}>{t('Money Received', 'Argent Reçu', 'الأموال المستلمة')}</Text>
         </TouchableOpacity>
         <TouchableOpacity 
           style={[styles.tab, activeTab === 'expenses' && styles.tabActive]}
           onPress={() => setActiveTab('expenses')}
         >
-          <Text style={[styles.tabText, activeTab === 'expenses' && styles.tabTextActive]}>Money Sent</Text>
+          <Text style={[styles.tabText, activeTab === 'expenses' && styles.tabTextActive]}>{t('Money Sent', 'Argent Envoyé', 'الأموال المرسلة')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -132,14 +135,14 @@ const PaymentHistoryScreen = ({ navigation }) => {
             income.length > 0 ? income.map(item => renderTransaction(item, 'income')) : (
               <View style={styles.emptyState}>
                 <DollarSign size={40} color="#cbd5e1" />
-                <Text style={styles.emptyText}>No income history found.</Text>
+                <Text style={styles.emptyText}>{t('No income history found.', 'Aucun historique de revenus trouvé.', 'لم يتم العثور على سجل دخل.')}</Text>
               </View>
             )
           ) : (
             expenses.length > 0 ? expenses.map(item => renderTransaction(item, 'expenses')) : (
               <View style={styles.emptyState}>
                 <DollarSign size={40} color="#cbd5e1" />
-                <Text style={styles.emptyText}>No payment history found.</Text>
+                <Text style={styles.emptyText}>{t('No payment history found.', 'Aucun historique de paiement trouvé.', 'لم يتم العثور على سجل دفع.')}</Text>
               </View>
             )
           )}
