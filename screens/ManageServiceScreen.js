@@ -363,7 +363,6 @@ const ManageServiceScreen = ({ navigation }) => {
       // SYNC: Mark all related unread notifications as read
       const syncQuery = query(
         collection(db, 'notifications'),
-        where('targetUserId', '==', user.uid),
         where('bookingId', '==', booking.id),
         where('read', '==', false)
       );

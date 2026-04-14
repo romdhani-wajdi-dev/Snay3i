@@ -21,7 +21,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react-native';
-import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDoc, getDocs } from 'firebase/firestore';
 import { db, auth } from '../src/config/firebase';
 import { useCustomAlert } from '../src/components/CustomAlert';
 import { AppContext } from '../src/context/AppContext';
@@ -116,6 +116,17 @@ const ClientBookingsScreen = ({ navigation }) => {
 
       await updateDoc(doc(db, 'bookings', booking.id), updatePayload);
 
+      // SYNC: Clear all old unread notifications for this booking
+      const syncQuery = query(
+        collection(db, 'notifications'),
+        where('bookingId', '==', booking.id),
+        where('read', '==', false)
+      );
+      const syncSnap = await getDocs(syncQuery);
+      for (const d of syncSnap.docs) {
+        await updateDoc(doc(db, 'notifications', d.id), { read: true });
+      }
+
       if (booking.proUserId) {
         const clientName = auth.currentUser?.displayName || 'Client';
         const msg = action === 'cancel'
@@ -152,6 +163,17 @@ const ClientBookingsScreen = ({ navigation }) => {
   const handleProAction = async (booking, newStatus) => {
     try {
       await updateDoc(doc(db, 'bookings', booking.id), { status: newStatus });
+
+      // SYNC: Clear all old unread notifications for this booking
+      const syncQuery = query(
+        collection(db, 'notifications'),
+        where('bookingId', '==', booking.id),
+        where('read', '==', false)
+      );
+      const syncSnap = await getDocs(syncQuery);
+      for (const d of syncSnap.docs) {
+        await updateDoc(doc(db, 'notifications', d.id), { read: true });
+      }
 
       if (booking.userId) {
         const proName = auth.currentUser?.displayName || 'Le prestataire';
