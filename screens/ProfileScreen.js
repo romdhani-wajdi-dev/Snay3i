@@ -515,7 +515,6 @@ const ProfileScreen = ({ navigation, route }) => {
       // 3. Mark all related notifications as read (Global Sync)
       const syncQuery = query(
         collection(db, 'notifications'),
-        where('targetUserId', '==', currentUser.uid),
         where('bookingId', '==', notif.bookingId),
         where('read', '==', false)
       );
