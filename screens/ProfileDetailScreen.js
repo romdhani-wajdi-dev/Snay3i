@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions } from 'react-native';
+import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, FlatList, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions } from 'react-native';
 import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
@@ -168,12 +168,9 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         createdAt: new Date().toISOString()
       });
 
-      // 2. Compute new average rating
-      const q = query(collection(db, 'reviews'), where('professionalId', '==', proIdentifier));
-      const querySnapshot = await getDocs(q);
-      let totalRating = 0;
-      querySnapshot.forEach(d => { totalRating += (d.data().rating || 0); });
-      const newAverage = (totalRating / querySnapshot.size).toFixed(1);
+      // 2. Compute new average from in-memory reviews + the new one (avoids a second Firestore read that fails permission)
+      const allRatings = [...reviews.map(r => r.rating || 0), ratingInput];
+      const newAverage = (allRatings.reduce((a, b) => a + b, 0) / allRatings.length).toFixed(1);
 
       // 3. Sync the new average rating back to the professional's document so the HomeScreen updates automatically
       if (pro.id) {
@@ -304,7 +301,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         )}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView showsVerticalScrollIndicator={false} removeClippedSubviews={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         <View style={styles.profileHeader}>
           <Image source={{ uri: pro.image || "https://randomuser.me/api/portraits/lego/1.jpg" }} style={styles.largeAvatar} />
           <View style={styles.verifiedBadge}>
@@ -351,12 +348,19 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         {serviceImages.length > 0 && (
           <View style={[styles.section, { marginTop: 30 }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('Service Photos', 'Photos de service', 'صور الخدمة')} ({serviceImages.length})</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -20 }}
+              contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+              removeClippedSubviews={false}
+              keyboardShouldPersistTaps="handled"
+            >
               {serviceImages.map((img, idx) => {
                 const reaction = imageReactions[idx] || { count: 0, users: [] };
                 const hasLiked = auth.currentUser && reaction.users?.includes(auth.currentUser.uid);
                 return (
-                  <View key={idx} style={styles.galleryCard}>
+                  <View key={'img_' + idx} style={styles.galleryCard}>
                     <TouchableOpacity onPress={() => setFullscreenImage(img)} activeOpacity={0.9}>
                       <Image source={{ uri: img }} style={styles.galleryImage} />
                     </TouchableOpacity>
@@ -537,6 +541,7 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#1e293b' },
   starSelection: { alignItems: 'center', marginVertical: 10, backgroundColor: '#f8fafc', padding: 20, borderRadius: 16 },
   reviewInput: { backgroundColor: '#f8fafc', borderRadius: 15, padding: 15, height: 120, fontSize: 16, color: '#000', textAlignVertical: 'top', borderWidth: 1, borderColor: '#e2e8f0' },
+  textInput: { backgroundColor: '#f8fafc', borderRadius: 15, padding: 15, height: 120, fontSize: 16, color: '#000', textAlignVertical: 'top', borderWidth: 1, borderColor: '#e2e8f0' },
   submitReviewBtn: { backgroundColor: '#3b82f6', padding: 18, borderRadius: 16, alignItems: 'center', marginTop: 25, marginBottom: 10 },
   submitReviewText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
 

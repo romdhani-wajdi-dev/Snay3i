@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import { ScrollView, FlatList } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, X, Home, User, Briefcase } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
@@ -299,6 +300,8 @@ const HomeScreen = ({ navigation }) => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          removeClippedSubviews={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
 
@@ -309,15 +312,17 @@ const HomeScreen = ({ navigation }) => {
           </View>
 
           <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{t('Explore Categories', 'Explorer les catégories', 'استكشاف الفئات')}</Text>
-          <ScrollView
+          <FlatList
             horizontal
             showsHorizontalScrollIndicator={false}
             style={styles.categoriesScroll}
             contentContainerStyle={styles.categoriesContent}
-          >
-            {CATEGORIES.map((cat) => (
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            data={CATEGORIES}
+            keyExtractor={(item) => item.value}
+            renderItem={({ item: cat }) => (
               <TouchableOpacity
-                key={cat.value}
                 style={[
                   styles.categoryPill,
                   selectedCategory === cat.value && styles.categoryPillActive
@@ -332,8 +337,8 @@ const HomeScreen = ({ navigation }) => {
                   {getTranslatedCategory(cat.value)}
                 </Text>
               </TouchableOpacity>
-            ))}
-          </ScrollView>
+            )}
+          />
 
           <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{searchQuery ? (t('Results for', 'Résultats pour', 'نتائج البحت') + ` "${searchQuery}"`) : t('Nearby Pros', 'Professionnels à proximité', 'المحترفون القريبون')}</Text>
 

@@ -1,15 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, StatusBar, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, StatusBar, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { User, Mail, Lock, ArrowRight, Github, Chrome, Phone, Eye, EyeOff, MapPin, ChevronDown, Home } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import REGIONS from '../src/data/regions';
+import { useCustomAlert } from '../src/components/CustomAlert';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width } = Dimensions.get('window');
 
 const AuthScreen = ({ navigation }) => {
+  const { showAlert, AlertComponent } = useCustomAlert();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,12 +24,58 @@ const AuthScreen = ({ navigation }) => {
   const [city, setCity] = useState('');
   const [showRegionPicker, setShowRegionPicker] = useState(false);
   const [showCityPicker, setShowCityPicker] = useState(false);
+  const [lang, setLang] = useState('en');
+
+  // Load saved language preference on mount
+  useEffect(() => {
+    AsyncStorage.getItem('appLanguage').then(savedLang => {
+      if (savedLang) setLang(savedLang);
+    }).catch(() => {});
+  }, []);
 
   // Note: onAuthStateChanged is now handled in App.tsx for better splash screen integration.
   
+  // Language-aware translation helper for AuthScreen
+  const t_ = (en, fr, ar) => {
+    if (lang === 'fr') return fr;
+    if (lang === 'ar') return ar;
+    return en;
+  };
+
+  // Convert raw Firebase error codes to user-friendly messages
+  const getFirebaseErrorMessage = (error) => {
+    // Extract error code from messages like "Firebase: Error (auth/invalid-email)."
+    const code = error.code || (error.message?.match(/\(auth\/([^)]+)\)/)?.[1] ? 'auth/' + error.message.match(/\(auth\/([^)]+)\)/)[1] : '');
+    
+    switch (code) {
+      case 'auth/invalid-email':
+        return t_('Invalid email address. Please check and try again.', 'Adresse e-mail invalide. Veuillez vérifier et réessayer.', 'عنوان البريد الإلكتروني غير صالح. يرجى التحقق والمحاولة مرة أخرى.');
+      case 'auth/user-not-found':
+        return t_('No account found with this email.', 'Aucun compte trouvé avec cet e-mail.', 'لم يتم العثور على حساب بهذا البريد الإلكتروني.');
+      case 'auth/wrong-password':
+        return t_('Incorrect password. Please try again.', 'Mot de passe incorrect. Veuillez réessayer.', 'كلمة المرور غير صحيحة. يرجى المحاولة مرة أخرى.');
+      case 'auth/invalid-credential':
+        return t_('Invalid email or password. Please check your credentials.', 'E-mail ou mot de passe invalide. Veuillez vérifier vos identifiants.', 'البريد الإلكتروني أو كلمة المرور غير صالحة. يرجى التحقق من بياناتك.');
+      case 'auth/email-already-in-use':
+        return t_('This email is already registered. Try signing in instead.', 'Cet e-mail est déjà utilisé. Essayez de vous connecter.', 'هذا البريد الإلكتروني مستخدم بالفعل. حاول تسجيل الدخول بدلاً من ذلك.');
+      case 'auth/weak-password':
+        return t_('Password is too weak. Use at least 6 characters.', 'Le mot de passe est trop faible. Utilisez au moins 6 caractères.', 'كلمة المرور ضعيفة جداً. استخدم 6 أحرف على الأقل.');
+      case 'auth/too-many-requests':
+        return t_('Too many attempts. Please wait a moment and try again.', 'Trop de tentatives. Veuillez patienter et réessayer.', 'محاولات كثيرة جداً. يرجى الانتظار والمحاولة مرة أخرى.');
+      case 'auth/network-request-failed':
+        return t_('Network error. Please check your internet connection.', 'Erreur réseau. Vérifiez votre connexion Internet.', 'خطأ في الشبكة. يرجى التحقق من اتصالك بالإنترنت.');
+      case 'auth/user-disabled':
+        return t_('This account has been disabled. Contact support.', 'Ce compte a été désactivé. Contactez le support.', 'تم تعطيل هذا الحساب. اتصل بالدعم.');
+      case 'auth/operation-not-allowed':
+        return t_('This sign-in method is not enabled.', 'Cette méthode de connexion n\'est pas activée.', 'طريقة تسجيل الدخول هذه غير مفعلة.');
+      default:
+        return t_('Something went wrong. Please try again.', 'Une erreur est survenue. Veuillez réessayer.', 'حدث خطأ ما. يرجى المحاولة مرة أخرى.');
+    }
+  };
+
   const handleAuth = async () => {
     if (!email || !password) {
-      Alert.alert('Error', 'Please fill in email and password.');
+      showAlert({ type: 'warning', title: t_('Validation Error', 'Erreur de validation', 'خطأ في التحقق'), message: t_('Email and password are required to proceed.', 'L\'e-mail et le mot de passe sont requis pour continuer.', 'البريد الإلكتروني وكلمة المرور مطلوبان للمتابعة.'), buttons: [{ text: 'OK' }] });
       return;
     }
     setLoading(true);
@@ -36,12 +85,12 @@ const AuthScreen = ({ navigation }) => {
         // Navigation handled globally in App.tsx
       } else {
         if (!fullName || !phoneNumber) {
-          Alert.alert('Error', 'Please fill out all fields.');
+          showAlert({ type: 'warning', title: t_('Incomplete Information', 'Informations incomplètes', 'معلومات غير مكتملة'), message: t_('Please ensure all required fields are completed before proceeding.', 'Veuillez vous assurer que tous les champs obligatoires sont remplis avant de continuer.', 'يرجى التأكد من اكتمال جميع الحقول المطلوبة قبل المتابعة.'), buttons: [{ text: 'OK' }] });
           setLoading(false);
           return;
         }
         if (!region || !city) {
-          Alert.alert('Error', 'Please select your Region and City.');
+          showAlert({ type: 'warning', title: t_('Location Required', 'Localisation requise', 'الموقع مطلوب'), message: t_('Region and City selection is mandatory for account creation.', 'La sélection de la région et de la ville est obligatoire pour la création du compte.', 'اختيار المنطقة والمدينة إلزامي لإنشاء الحساب.'), buttons: [{ text: 'OK' }] });
           setLoading(false);
           return;
         }
@@ -66,7 +115,7 @@ const AuthScreen = ({ navigation }) => {
         // Navigation handled globally in App.tsx
       }
     } catch (error) {
-      Alert.alert('Authentication Error', error.message);
+      showAlert({ type: 'error', title: t_('Authentication Failed', 'Échec de l\'authentification', 'فشلت المصادقة'), message: getFirebaseErrorMessage(error), buttons: [{ text: 'OK' }] });
     } finally {
       setLoading(false);
     }
@@ -74,6 +123,7 @@ const AuthScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+      {AlertComponent}
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
         <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>

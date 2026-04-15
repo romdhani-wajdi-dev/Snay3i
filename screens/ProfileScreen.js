@@ -5,7 +5,6 @@ import {
   Image,
   StyleSheet,
   TouchableOpacity,
-  ScrollView,
   Modal,
   TextInput,
   Alert,
@@ -13,6 +12,7 @@ import {
   Platform,
   StatusBar
 } from 'react-native';
+import { ScrollView, FlatList } from 'react-native-gesture-handler';
 import {
   Settings,
   LogOut,
@@ -589,7 +589,7 @@ const ProfileScreen = ({ navigation, route }) => {
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <StatusBar barStyle={colors.statusBar} backgroundColor={colors.headerBg} />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} removeClippedSubviews={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 110 }}>
 
         {/* VIBRANT HEADER OVERLAY */}
         <View style={[styles.headerBackground, { backgroundColor: colors.headerBg }]}>
@@ -700,24 +700,31 @@ const ProfileScreen = ({ navigation, route }) => {
               <Text style={styles.menuTitle}>{t('Your Favorites', 'Vos Favoris', 'المفضلة لديك')}</Text>
               <Heart size={16} color="#ef4444" fill="#ef4444" />
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, paddingHorizontal: 20 }}>
-              {favoritePros.map(fav => (
-                <TouchableOpacity 
-                   key={fav.id} 
-                   style={styles.favoriteCard}
-                   onPress={() => navigation.navigate('ProfileDetail', { pro: fav })}
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 20 }}
+              style={{ marginHorizontal: -20 }}
+              nestedScrollEnabled={true}
+              keyboardShouldPersistTaps="handled"
+              data={favoritePros}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item: fav }) => (
+                <TouchableOpacity
+                  style={styles.favoriteCard}
+                  onPress={() => navigation.navigate('ProfileDetail', { pro: fav })}
                 >
                   <View style={styles.favoriteImageContainer}>
-                     <Image source={{ uri: fav.image || 'https://randomuser.me/api/portraits/lego/1.jpg' }} style={styles.favoriteImage} />
-                     <View style={styles.favoriteHeartBadge}>
-                       <Heart size={10} color="#ef4444" fill="#ef4444" />
-                     </View>
+                    <Image source={{ uri: fav.image || 'https://randomuser.me/api/portraits/lego/1.jpg' }} style={styles.favoriteImage} />
+                    <View style={styles.favoriteHeartBadge}>
+                      <Heart size={10} color="#ef4444" fill="#ef4444" />
+                    </View>
                   </View>
                   <Text style={styles.favoriteName} numberOfLines={1}>{fav.name}</Text>
                   <Text style={styles.favoriteJob} numberOfLines={1}>{fav.job}</Text>
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
+              )}
+            />
           </View>
         )}
 
@@ -912,9 +919,15 @@ const ProfileScreen = ({ navigation, route }) => {
               </TouchableOpacity>
 
               <Text style={styles.label}>Service Photos (up to 5)</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 15 }}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginBottom: 15 }}
+                removeClippedSubviews={false}
+                keyboardShouldPersistTaps="handled"
+              >
                 {serviceImages.map((img, idx) => (
-                  <View key={idx} style={styles.serviceImageThumb}>
+                  <View key={'svcimg_' + idx} style={styles.serviceImageThumb}>
                     <Image source={{ uri: img }} style={styles.serviceImageThumbImg} />
                     <TouchableOpacity
                       style={styles.serviceImageRemoveBtn}

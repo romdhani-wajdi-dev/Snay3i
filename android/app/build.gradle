@@ -34,8 +34,8 @@ android {
         applicationId "com.snay3i"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10
-        versionName "1.10"
+        versionCode 13
+        versionName "1.13"
     }
 
     signingConfigs {

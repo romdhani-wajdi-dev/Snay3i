@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  ScrollView,
   ActivityIndicator,
   Alert,
   Animated,
@@ -13,6 +12,7 @@ import {
   Modal,
   Image,
 } from 'react-native';
+import { ScrollView, FlatList } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ChevronLeft,
@@ -513,59 +513,39 @@ const ManageServiceScreen = ({ navigation }) => {
           </View>
 
           <Animated.ScrollView
-        style={{ opacity: fadeAnim }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#3b82f6']} />
-        }
-      >
+            style={{ flex: 1, opacity: fadeAnim }}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: 120 }}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#3b82f6']} />
+            }
+          >
 
         {/* ═══════ QUICK STATS ═══════ */}
-        <ScrollView
+        <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.statsRow}
-        >
-          <View style={[styles.statCard, { backgroundColor: '#eff6ff' }]}>
-            <View style={[styles.statIcon, { backgroundColor: '#3b82f6' }]}>
-              <Calendar size={20} color="#fff" />
+          nestedScrollEnabled={true}
+          keyboardShouldPersistTaps="handled"
+          data={[
+            { key: 'stat_0', bg: '#eff6ff', iconBg: '#3b82f6', icon: <Calendar size={20} color="#fff" />, value: todayBookings.length, label: t('Today', "Aujourd'hui", 'اليوم') },
+            { key: 'stat_1', bg: '#f0fdf4', iconBg: '#22c55e', icon: <DollarSign size={20} color="#fff" />, value: totalEarned + ' DT', label: t('Total Earned', 'Total gagné', 'إجمالي الأرباح') },
+            { key: 'stat_2', bg: '#fef3c7', iconBg: '#f59e0b', icon: <Star size={20} color="#fff" />, value: acceptanceRate + '%', label: t('Accept Rate', "Taux d'acceptation", 'معدل القبول') },
+            { key: 'stat_3', bg: '#fdf2f8', iconBg: '#ec4899', icon: <Briefcase size={20} color="#fff" />, value: myServices.length, label: t('Services', 'Services', 'الخدمات') },
+            { key: 'stat_4', bg: '#f5f3ff', iconBg: '#8b5cf6', icon: <Users size={20} color="#fff" />, value: bookings.length, label: t('All Bookings', 'Toutes les réserv.', 'كل الحجوزات') },
+          ]}
+          keyExtractor={(item) => item.key}
+          renderItem={({ item }) => (
+            <View style={[styles.statCard, { backgroundColor: item.bg }]}>
+              <View style={[styles.statIcon, { backgroundColor: item.iconBg }]}>{item.icon}</View>
+              <Text style={styles.statValue}>{item.value}</Text>
+              <Text style={styles.statLabel}>{item.label}</Text>
             </View>
-            <Text style={styles.statValue}>{todayBookings.length}</Text>
-            <Text style={styles.statLabel}>{t('Today', "Aujourd'hui", 'اليوم')}</Text>
-          </View>
-
-          <View style={[styles.statCard, { backgroundColor: '#f0fdf4' }]}>
-            <View style={[styles.statIcon, { backgroundColor: '#22c55e' }]}>
-              <DollarSign size={20} color="#fff" />
-            </View>
-            <Text style={styles.statValue}>{totalEarned} DT</Text>
-            <Text style={styles.statLabel}>{t('Total Earned', 'Total gagné', 'إجمالي الأرباح')}</Text>
-          </View>
-
-          <View style={[styles.statCard, { backgroundColor: '#fef3c7' }]}>
-            <View style={[styles.statIcon, { backgroundColor: '#f59e0b' }]}>
-              <Star size={20} color="#fff" />
-            </View>
-            <Text style={styles.statValue}>{acceptanceRate}%</Text>
-            <Text style={styles.statLabel}>{t('Accept Rate', "Taux d'acceptation", 'معدل القبول')}</Text>
-          </View>
-
-          <View style={[styles.statCard, { backgroundColor: '#fdf2f8' }]}>
-            <View style={[styles.statIcon, { backgroundColor: '#ec4899' }]}>
-              <Briefcase size={20} color="#fff" />
-            </View>
-            <Text style={styles.statValue}>{myServices.length}</Text>
-            <Text style={styles.statLabel}>{t('Services', 'Services', 'الخدمات')}</Text>
-          </View>
-
-          <View style={[styles.statCard, { backgroundColor: '#f5f3ff' }]}>
-            <View style={[styles.statIcon, { backgroundColor: '#8b5cf6' }]}>
-              <Users size={20} color="#fff" />
-            </View>
-            <Text style={styles.statValue}>{bookings.length}</Text>
-            <Text style={styles.statLabel}>{t('All Bookings', 'Toutes les réserv.', 'كل الحجوزات')}</Text>
-          </View>
-        </ScrollView>
+          )}
+        />
 
         {/* ═══════ EARNINGS OVERVIEW ═══════ */}
         <View style={styles.section}>
@@ -735,14 +715,16 @@ const ManageServiceScreen = ({ navigation }) => {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>📅 {t('Browse by Date', 'Parcourir par Date', 'تصفح حسب التاريخ')}</Text>
 
-          <ScrollView
+          <FlatList
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.calendarRow}
-          >
-            {calendarDates.map((item) => (
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            data={calendarDates}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
               <TouchableOpacity
-                key={item.id}
                 onPress={() => setSelectedDate(item.id)}
                 style={[
                   styles.calendarDay,
@@ -750,23 +732,11 @@ const ManageServiceScreen = ({ navigation }) => {
                   item.isToday && selectedDate !== item.id && styles.calendarDayToday,
                 ]}
               >
-                <Text style={[
-                  styles.calendarDayName,
-                  selectedDate === item.id && styles.calendarDayTextActive
-                ]}>{item.dayName}</Text>
-                <Text style={[
-                  styles.calendarDayNumber,
-                  selectedDate === item.id && styles.calendarDayTextActive
-                ]}>{item.dayNumber}</Text>
-                <Text style={[
-                  styles.calendarMonth,
-                  selectedDate === item.id && styles.calendarDayTextActive
-                ]}>{item.month}</Text>
+                <Text style={[styles.calendarDayName, selectedDate === item.id && styles.calendarDayTextActive]}>{item.dayName}</Text>
+                <Text style={[styles.calendarDayNumber, selectedDate === item.id && styles.calendarDayTextActive]}>{item.dayNumber}</Text>
+                <Text style={[styles.calendarMonth, selectedDate === item.id && styles.calendarDayTextActive]}>{item.month}</Text>
                 {item.isToday && (
-                  <View style={[
-                    styles.todayDot,
-                    selectedDate === item.id && { backgroundColor: '#fff' }
-                  ]} />
+                  <View style={[styles.todayDot, selectedDate === item.id && { backgroundColor: '#fff' }]} />
                 )}
                 {unavailableDates.includes(item.id) && (
                   <View style={{marginTop: 4, backgroundColor: selectedDate === item.id ? '#fff' : '#ef4444', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6}}>
@@ -774,8 +744,8 @@ const ManageServiceScreen = ({ navigation }) => {
                   </View>
                 )}
               </TouchableOpacity>
-            ))}
-          </ScrollView>
+            )}
+          />
 
           {/* Selected Date Bookings */}
           <View style={styles.selectedDateHeader}>

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useContext } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, StatusBar, ActivityIndicator, PermissionsAndroid, Platform, Modal, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, StatusBar, ActivityIndicator, PermissionsAndroid, Platform, Modal, Image } from 'react-native';
+import { ScrollView, FlatList } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, CheckCircle2, ChevronLeft, MapPin, Navigation, Image as ImageIcon } from 'lucide-react-native';
 import WebView from 'react-native-webview';
@@ -344,17 +345,23 @@ const BookingScreen = ({ route, navigation }) => {
         })}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} removeClippedSubviews={false} keyboardShouldPersistTaps="handled">
         {currentStep === 1 && (
           <>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('Choose a Date', 'Choisir une date', 'اختر تاريخاً')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateList}>
-              {dates.map((item) => {
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.dateList}
+              nestedScrollEnabled={true}
+              keyboardShouldPersistTaps="handled"
+              data={dates}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => {
                 const isUnavailable = unavailableDates.includes(item.id);
                 const isFull = fullDates.includes(item.id);
                 return (
                   <TouchableOpacity
-                    key={item.id}
                     onPress={() => !isUnavailable && setSelectedDate(item.id)}
                     disabled={isUnavailable}
                     style={[
@@ -373,8 +380,8 @@ const BookingScreen = ({ route, navigation }) => {
                     {isUnavailable && <Text style={{ fontSize: 10, color: isFull ? '#d97706' : '#ef4444', fontWeight: 'bold', marginTop: 2 }}>{isFull ? t('FULL', 'COMPLET', 'ممتلئ') : t('OFF', 'FERMÉ', 'مغلق')}</Text>}
                   </TouchableOpacity>
                 );
-              })}
-            </ScrollView>
+              }}
+            />
 
             <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('Time Slot', 'Créneau horaire', 'الفترة الزمنية')}</Text>
             <View style={styles.timeGrid}>

@@ -1,4 +1,5 @@
 import 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -114,28 +115,30 @@ export default function App() {
     <SafeAreaProvider>
       <AppProvider>
         <NavigationContainer>
-          <Stack.Navigator
-            initialRouteName={user ? 'Home' : 'Auth'}
-            screenOptions={SCREEN_OPTIONS}
-          >
-            {!user ? (
-              <Stack.Screen name="Auth" component={AuthScreen} />
-            ) : (
-              <>
-                <Stack.Screen name="Home"           component={HomeScreen} />
-                <Stack.Screen name="ProfileDetail"  component={ProfileDetailScreen} />
-                <Stack.Screen name="Booking"        component={BookingScreen} />
-                <Stack.Screen name="UserProfile"    component={ProfileScreen} />
-                <Stack.Screen name="ManageService"  component={ManageServiceScreen} />
-                <Stack.Screen name="Map"            component={MapScreen} />
-                <Stack.Screen name="ChatList"       component={ChatListScreen} />
-                <Stack.Screen name="Chat"           component={ChatScreen} />
-                <Stack.Screen name="Payment"        component={PaymentScreen} />
-                <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
-                <Stack.Screen name="PaymentHistory" component={PaymentHistoryScreen} />
-              </>
-            )}
-          </Stack.Navigator>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <Stack.Navigator
+              initialRouteName={user ? 'Home' : 'Auth'}
+              screenOptions={SCREEN_OPTIONS}
+            >
+              {!user ? (
+                <Stack.Screen name="Auth" component={AuthScreen} />
+              ) : (
+                <>
+                  <Stack.Screen name="Home"           component={HomeScreen} />
+                  <Stack.Screen name="ProfileDetail"  component={ProfileDetailScreen} />
+                  <Stack.Screen name="Booking"        component={BookingScreen} />
+                  <Stack.Screen name="UserProfile"    component={ProfileScreen} />
+                  <Stack.Screen name="ManageService"  component={ManageServiceScreen} />
+                  <Stack.Screen name="Map"            component={MapScreen} />
+                  <Stack.Screen name="ChatList"       component={ChatListScreen} />
+                  <Stack.Screen name="Chat"           component={ChatScreen} />
+                  <Stack.Screen name="Payment"        component={PaymentScreen} />
+                  <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
+                  <Stack.Screen name="PaymentHistory" component={PaymentHistoryScreen} />
+                </>
+              )}
+            </Stack.Navigator>
+          </GestureHandlerRootView>
         </NavigationContainer>
       </AppProvider>
     </SafeAreaProvider>
