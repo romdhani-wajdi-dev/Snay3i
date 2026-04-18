@@ -140,7 +140,7 @@ class NotificationService {
 
         // Always send push — foreground duplicate suppression is handled by currentActiveChatId
         if (fcmToken) {
-          await fetch('https://snay3i.vercel.app/api/sendPush', {
+          await fetch('https://snay3i-snay3i.vercel.app/api/sendPush', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
