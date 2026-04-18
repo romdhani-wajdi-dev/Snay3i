@@ -350,7 +350,10 @@ const HomeScreen = ({ navigation }) => {
                 <View style={[styles.proCard, { backgroundColor: colors.card }]}>
                   <Image source={{ uri: pro.image || "https://randomuser.me/api/portraits/lego/1.jpg" }} style={styles.proImage} />
                   <View style={styles.proInfo}>
-                    <View style={styles.proNameRow}><Text style={[styles.proName, { color: colors.text }]}>{pro.name}</Text><CheckCircle2 size={16} color="#3b82f6" /></View>
+                    <View style={styles.proNameRow}>
+                      <Text style={[styles.proName, { color: colors.text }]}>{pro.name}</Text>
+                      {pro.ratingCount >= 50 && <CheckCircle2 size={16} color="#3b82f6" />}
+                    </View>
                     <Text style={[styles.proJob, { color: colors.textMuted }]}>{pro.job}</Text>
                     {(pro.city || pro.location) ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
@@ -361,7 +364,6 @@ const HomeScreen = ({ navigation }) => {
                   </View>
                   <View style={styles.proRatingColumn}>
                     <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating || t("New", "Nouv", "جديد")}</Text></View>
-                    <Text style={styles.priceText}>{pro.price ? `${pro.price} DT/h` : t("Quote", "Devis", "ديفيس")}</Text>
                   </View>
                 </View>
               </AnimatedTouchable>

@@ -2,8 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
-import { collection, addDoc, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, increment } from 'firebase/firestore';
-import { ChevronLeft, Send } from 'lucide-react-native';
+import { collection, addDoc, query, where, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, increment } from 'firebase/firestore';
+import { ChevronLeft, Send, Lock } from 'lucide-react-native';
 import notificationService from '../src/services/notificationService';
 
 const ChatScreen = ({ route, navigation }) => {
@@ -11,6 +11,7 @@ const ChatScreen = ({ route, navigation }) => {
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [chatUnlocked, setChatUnlocked] = useState(false);
   const [otherUserStatus, setOtherUserStatus] = useState({ online: false, lastSeen: null });
 
   const currentUser = auth.currentUser;
@@ -66,6 +67,57 @@ const ChatScreen = ({ route, navigation }) => {
     });
     return unsub;
   }, [otherUser.uid]);
+
+  // Check if chat is unlocked (i.e. accepted booking exists)
+  useEffect(() => {
+    if (!currentUser || !otherUser.uid) return;
+    
+    // We must check if any booking exists between currentUser and otherUser where chatUnlocked is true.
+    // Since firestore doesn't allow OR on different fields, we query all bookings where user is currentUser 
+    // or pro is currentUser, and filter locally if it's not scalable, but optimally:
+    // A chat is uniquely between two users. It's unlocked if ANY booking between them has chatUnlocked: true.
+    // Query where proUserId == currentUser.uid (Provider view)
+    const q1 = query(
+      collection(db, 'bookings'),
+      where('proUserId', '==', currentUser.uid)
+    );
+    // Query where userId == currentUser.uid (Client view)
+    const q2 = query(
+      collection(db, 'bookings'),
+      where('userId', '==', currentUser.uid)
+    );
+
+    const unsub1 = onSnapshot(q1, (snap1) => {
+      let isUnlocked = false;
+      snap1.forEach(d => {
+        const data = d.data();
+        if (data.userId === otherUser.uid && data.chatUnlocked === true) {
+          isUnlocked = true;
+        }
+      });
+      if (isUnlocked) {
+        setChatUnlocked(true);
+      } else {
+        // Fallback to checking the other side
+        setChatUnlocked(false);
+      }
+    }, err => console.log('Chat check error Q1:', err.message));
+
+    const unsub2 = onSnapshot(q2, (snap2) => {
+      let isUnlocked = false;
+      snap2.forEach(d => {
+        const data = d.data();
+        if (data.proUserId === otherUser.uid && data.chatUnlocked === true) {
+          isUnlocked = true;
+        }
+      });
+      if (isUnlocked) {
+        setChatUnlocked(true);
+      }
+    }, err => console.log('Chat check error Q2:', err.message));
+
+    return () => { unsub1(); unsub2(); };
+  }, [currentUser, otherUser.uid]);
 
   useEffect(() => {
     if (!chatId || !currentUser) return;
@@ -193,51 +245,58 @@ const ChatScreen = ({ route, navigation }) => {
 
 
 
-      {/* Messages List */}
-      <View style={{ flex: 1 }}>
-        {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="small" color="#3b82f6" />
+      <KeyboardAvoidingView 
+        style={{ flex: 1 }} 
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        {/* Messages List */}
+        <View style={{ flex: 1 }}>
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="small" color="#3b82f6" />
+            </View>
+          ) : (
+            <FlatList
+              ref={flatListRef}
+              data={messages}
+              renderItem={renderMessage}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContent}
+              onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+              ListEmptyComponent={
+                <View style={styles.loadingContainer}>
+                  <Text style={{ color: '#94a3b8', fontSize: 15 }}>No messages yet. Say hello! 👋</Text>
+                </View>
+              }
+            />
+          )}
+        </View>
+
+        {/* Input Area */}
+        {chatUnlocked ? (
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.input}
+              placeholder="Type a message..."
+              placeholderTextColor="#94a3b8"
+              value={inputText}
+              onChangeText={setInputText}
+              multiline
+            />
+            <TouchableOpacity 
+              style={[styles.sendButton, !inputText.trim() && styles.sendButtonDisabled]} 
+              onPress={handleSend}
+              disabled={!inputText.trim()}
+            >
+              <Send size={20} color="#fff" />
+            </TouchableOpacity>
           </View>
         ) : (
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            renderItem={renderMessage}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
-            ListEmptyComponent={
-              <View style={styles.loadingContainer}>
-                <Text style={{ color: '#94a3b8', fontSize: 15 }}>No messages yet. Say hello! 👋</Text>
-              </View>
-            }
-          />
+          <View style={styles.lockedContainer}>
+            <Lock size={20} color="#94a3b8" />
+            <Text style={styles.lockedText}>Chat is locked until booking is accepted</Text>
+          </View>
         )}
-      </View>
-
-      {/* Input Area */}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-      >
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            placeholder="Type a message..."
-            placeholderTextColor="#94a3b8"
-            value={inputText}
-            onChangeText={setInputText}
-            multiline
-          />
-          <TouchableOpacity 
-            style={[styles.sendButton, !inputText.trim() && styles.sendButtonDisabled]} 
-            onPress={handleSend}
-            disabled={!inputText.trim()}
-          >
-            <Send size={20} color="#fff" />
-          </TouchableOpacity>
-        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -306,7 +365,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center', 
     marginLeft: 10 
   },
-  sendButtonDisabled: { backgroundColor: '#94a3b8' },
+  sendButtonDisabled: { backgroundColor: '#e2e8f0' },
+  lockedContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    backgroundColor: '#f8fafc',
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    gap: 10
+  },
+  lockedText: { color: '#64748b', fontSize: 15, fontWeight: '500' }
 });
 
 export default ChatScreen;

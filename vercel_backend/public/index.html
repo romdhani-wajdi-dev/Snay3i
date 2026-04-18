@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sna3i Admin Dashboard</title>
+    <!-- Tailwind CSS (via CDN for simplicity since this is a static admin panel) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: { primary: '#f59e0b', secondary: '#3b82f6' }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .tab-active { border-bottom: 2px solid #f59e0b; color: #f59e0b; font-weight: 600; }
+        .tab-inactive { color: #64748b; }
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid #f59e0b; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .modal { background-color: rgba(0,0,0,0.5); }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Login Container -->
+    <div id="loginContainer" class="flex items-center justify-center min-h-screen bg-slate-100">
+        <div class="bg-white p-8 rounded-2xl shadow-lg max-w-sm w-full">
+            <div class="text-center mb-6">
+                <div class="bg-primary/20 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="shield-check" class="text-primary w-8 h-8"></i>
+                </div>
+                <h1 class="text-2xl font-bold">Admin Login</h1>
+                <p class="text-slate-500 text-sm mt-1">Sna3i Dashboard</p>
+            </div>
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">Email</label>
+                    <input type="email" id="email" class="w-full bg-slate-50 px-4 py-2 rounded-lg border focus:ring-2 focus:ring-primary outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Password</label>
+                    <input type="password" id="password" class="w-full bg-slate-50 px-4 py-2 rounded-lg border focus:ring-2 focus:ring-primary outline-none" required>
+                </div>
+                <button type="submit" class="w-full bg-primary text-white font-bold py-2 rounded-lg hover:bg-amber-600 transition">
+                    Sign In
+                </button>
+            </form>
+            <p id="loginError" class="text-red-500 text-sm mt-3 text-center hidden"></p>
+        </div>
+    </div>
+
+    <!-- Dashboard Container -->
+    <div id="dashboardContainer" class="hidden min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="bg-white shadow relative z-10 px-6 py-4 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="bg-primary p-2 rounded-lg"><i data-lucide="coins" class="text-white w-5 h-5"></i></div>
+                <h1 class="text-xl font-bold tracking-tight">Sna3i Admin Panel</h1>
+            </div>
+            <button id="logoutBtn" class="flex items-center gap-2 text-slate-500 hover:text-red-500 transition px-3 py-1 rounded-md hover:bg-slate-50">
+                <i data-lucide="log-out" class="w-4 h-4"></i> Logout
+            </button>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-1 max-w-6xl w-full mx-auto p-6">
+            
+            <!-- Tabs -->
+            <div class="flex border-b mb-6 select-none">
+                <button class="tab-btn tab-active px-6 py-3" data-target="rechargeTab">
+                    <div class="flex items-center gap-2"><i data-lucide="banknote" class="w-4 h-4"></i> Recharge Requests</div>
+                </button>
+                <button class="tab-btn tab-inactive px-6 py-3" data-target="refundTab">
+                    <div class="flex items-center gap-2"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Refund Requests</div>
+                </button>
+            </div>
+
+            <!-- Recharge Tab -->
+            <div id="rechargeTab" class="tab-content">
+                <h2 class="text-lg font-bold mb-4">Pending Coin Recharges</h2>
+                <div id="rechargeList" class="space-y-4">
+                    <div class="flex justify-center py-10"><div class="loader"></div></div>
+                </div>
+            </div>
+
+            <!-- Refund Tab -->
+            <div id="refundTab" class="tab-content hidden">
+                <h2 class="text-lg font-bold mb-4">Pending Coin Refunds (Disputes)</h2>
+                <div id="refundList" class="space-y-4">
+                    <div class="flex justify-center py-10"><div class="loader"></div></div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Image Modal -->
+    <div id="imageModal" class="modal fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div class="relative bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center p-4 border-b">
+                <h3 class="font-bold">Payment Receipt</h3>
+                <button id="closeModal" class="text-slate-400 hover:text-slate-700 bg-slate-100 p-1 rounded-full"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-4 flex-1 overflow-auto flex justify-center bg-slate-50">
+                <img id="modalImage" src="" class="max-w-full max-h-[70vh] object-contain rounded border">
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK (Version compat/modular via cdn) -->
+    <!-- Using Compat version here for quick script injection in static HTML if preferred, but modular is better. Let's use modular. -->
+    <script type="module" src="./app.js"></script>
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>

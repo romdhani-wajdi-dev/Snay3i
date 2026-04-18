@@ -20,8 +20,10 @@ import {
   Briefcase,
   CheckCircle2,
   AlertCircle,
+  Star,
+  Coins,
 } from 'lucide-react-native';
-import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDoc, getDocs } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDoc, getDocs, setDoc, serverTimestamp, increment } from 'firebase/firestore';
 import { db, auth } from '../src/config/firebase';
 import { useCustomAlert } from '../src/components/CustomAlert';
 import { AppContext } from '../src/context/AppContext';
@@ -54,6 +56,14 @@ const ClientBookingsScreen = ({ navigation }) => {
   const [bookingToReschedule, setBookingToReschedule] = useState(null);
   const [unavailableDates, setUnavailableDates] = useState([]);
   const [fullDates, setFullDates] = useState([]);
+  const [coinBalance, setCoinBalance] = useState(0);
+
+  // Client rating state
+  const [ratingModalVisible, setRatingModalVisible] = useState(false);
+  const [ratingBooking, setRatingBooking] = useState(null);
+  const [clientRating, setClientRating] = useState(5);
+  const [clientComment, setClientComment] = useState('');
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
 
   const dates = useMemo(() => {
     const days = [];
@@ -101,7 +111,12 @@ const ClientBookingsScreen = ({ navigation }) => {
       maybeFinish();
     });
 
-    return () => { unsub1(); unsub2(); };
+    // Listen to coin balance
+    const unsubCoins = onSnapshot(doc(db, 'users', user.uid), (snap) => {
+      if (snap.exists()) setCoinBalance(snap.data().coins || 0);
+    });
+
+    return () => { unsub1(); unsub2(); unsubCoins(); };
   }, []);
 
   // ── Actions ──────────────────────────────────────────────
@@ -162,7 +177,56 @@ const ClientBookingsScreen = ({ navigation }) => {
 
   const handleProAction = async (booking, newStatus) => {
     try {
-      await updateDoc(doc(db, 'bookings', booking.id), { status: newStatus });
+      const currentUser = auth.currentUser;
+
+      // COIN CHECK: When accepting, deduct 1 coin
+      if (newStatus === 'accepted') {
+        const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        const currentCoins = userSnap.exists() ? (userSnap.data().coins || 0) : 0;
+        if (currentCoins < 1) {
+          showAlert({
+            type: 'warning',
+            title: t('Insufficient Coins 🪙', 'Coins insuffisants 🪙', 'عملات غير كافية 🪙'),
+            message: t(
+              'You need at least 1 coin to accept a booking. Please recharge your balance.',
+              'Vous avez besoin d\'au moins 1 coin pour accepter une réservation. Veuillez recharger votre solde.',
+              'تحتاج إلى عملة واحدة على الأقل لقبول حجز. يرجى شحن رصيدك.'
+            ),
+            buttons: [
+              { text: t('Recharge', 'Recharger', 'شحن'), onPress: () => navigation.navigate('Recharge') },
+              { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
+            ]
+          });
+          return;
+        }
+        // Deduct 1 coin
+        await updateDoc(doc(db, 'users', currentUser.uid), { coins: increment(-1) });
+      }
+
+      const updatePayload = { status: newStatus };
+      if (newStatus === 'accepted') {
+        updatePayload.chatUnlocked = true;
+      }
+      await updateDoc(doc(db, 'bookings', booking.id), updatePayload);
+
+      // Create chat document when accepting
+      if (newStatus === 'accepted' && booking.userId) {
+        const chatDocId = [currentUser.uid, booking.userId].sort().join('_');
+        const chatDocRef = doc(db, 'chats', chatDocId);
+        await setDoc(chatDocRef, {
+          participants: [currentUser.uid, booking.userId],
+          participantNames: {
+            [currentUser.uid]: currentUser.displayName || 'Provider',
+            [booking.userId]: booking.userName || 'Client'
+          },
+          participantAvatars: {
+            [currentUser.uid]: 'https://randomuser.me/api/portraits/men/1.jpg',
+            [booking.userId]: 'https://randomuser.me/api/portraits/lego/1.jpg'
+          },
+          lastMessage: '',
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      }
 
       // SYNC: Clear all old unread notifications for this booking
       const syncQuery = query(
@@ -176,7 +240,7 @@ const ClientBookingsScreen = ({ navigation }) => {
       }
 
       if (booking.userId) {
-        const proName = auth.currentUser?.displayName || 'Le prestataire';
+        const proName = currentUser?.displayName || 'Le prestataire';
         const msg = newStatus === 'accepted'
           ? `${proName} a accepté votre demande de service.`
           : newStatus === 'completed'
@@ -196,18 +260,74 @@ const ClientBookingsScreen = ({ navigation }) => {
         await notificationService.sendVercelPush(db, booking.userId, 'Mise à jour de réservation', msg, { type: 'booking_response' });
       }
 
+      // Show rating modal after marking completed
+      if (newStatus === 'completed' && !booking.clientRated) {
+        setRatingBooking(booking);
+        setClientRating(5);
+        setClientComment('');
+        setRatingModalVisible(true);
+        return;
+      }
+
       showAlert({
         type: newStatus === 'accepted' ? 'success' : (newStatus === 'completed' ? 'info' : 'error'),
         title: newStatus === 'accepted'
-          ? t('Booking Accepted ✅', 'Réservation acceptée ✅', 'تم قبول الحجز ✅')
+          ? t('Booking Accepted ✅ (-1 🪙)', 'Réservation acceptée ✅ (-1 🪙)', 'تم قبول الحجز ✅ (-1 🪙)')
           : newStatus === 'completed'
           ? t('Marked as Completed', 'Marqué comme terminé', 'تم التمييز كمكتمل')
           : t('Booking Cancelled', 'Réservation annulée', 'تم إلغاء الحجز'),
-        message: t('The client has been notified.', 'Le client a été notifié.', 'تم إعلام العميل.'),
+        message: newStatus === 'accepted'
+          ? t('1 coin has been deducted. Chat is now unlocked!', '1 coin a été déduit. Le chat est maintenant déverrouillé!', 'تم خصم عملة واحدة. تم فتح المحادثة!')
+          : t('The client has been notified.', 'Le client a été notifié.', 'تم إعلام العميل.'),
         buttons: [{ text: 'OK' }]
       });
     } catch (err) {
       showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
+    }
+  };
+
+  const handleSubmitClientRating = async () => {
+    if (!ratingBooking) return;
+    setRatingSubmitting(true);
+    try {
+      // Update client's rating in users collection
+      const clientRef = doc(db, 'users', ratingBooking.userId);
+      await updateDoc(clientRef, {
+        clientRatingTotal: increment(clientRating),
+        clientRatingCount: increment(1),
+      });
+
+      // Calculate and update the average
+      const clientSnap = await getDoc(clientRef);
+      if (clientSnap.exists()) {
+        const data = clientSnap.data();
+        const newAvg = (data.clientRatingTotal || clientRating) / (data.clientRatingCount || 1);
+        await updateDoc(clientRef, { clientRating: parseFloat(newAvg.toFixed(1)) });
+
+        // Auto-ban if rating is too low
+        if (newAvg < 2.0 && (data.clientRatingCount || 0) >= 3) {
+          await updateDoc(clientRef, { isBanned: true });
+        }
+      }
+
+      // Mark booking as rated and store the comment
+      await updateDoc(doc(db, 'bookings', ratingBooking.id), { 
+        clientRated: true,
+        clientRating: clientRating,
+        clientComment: clientComment 
+      });
+
+      setRatingModalVisible(false);
+      showAlert({
+        type: 'success',
+        title: t('Rating Submitted ⭐', 'Évaluation soumise ⭐', 'تم إرسال التقييم ⭐'),
+        message: t('Thank you for rating this client.', 'Merci d\'avoir évalué ce client.', 'شكراً لتقييم هذا العميل.'),
+        buttons: [{ text: 'OK' }]
+      });
+    } catch (err) {
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
+    } finally {
+      setRatingSubmitting(false);
     }
   };
 
@@ -324,8 +444,8 @@ const ClientBookingsScreen = ({ navigation }) => {
                 style={[styles.actionBtn, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' }]}
                 onPress={() => handleProAction(booking, 'accepted')}
               >
-                <CheckCircle2 size={16} color="#15803d" />
-                <Text style={[styles.actionBtnText, { color: '#15803d' }]}>{t('Accept', 'Accepter', 'قبول')}</Text>
+                <Coins size={16} color="#15803d" />
+                <Text style={[styles.actionBtnText, { color: '#15803d' }]}>{t('Accept (-1🪙)', 'Accepter (-1🪙)', 'قبول (-1🪙)')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.actionBtn, { backgroundColor: '#fee2e2', borderColor: '#fecaca' }]}
@@ -371,6 +491,17 @@ const ClientBookingsScreen = ({ navigation }) => {
             >
               <AlertCircle size={16} color="#ef4444" />
               <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel', 'Annuler', 'إلغاء')}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {booking.status === 'completed' && !booking.clientRated && (
+          <View style={styles.actionsRow}>
+            <TouchableOpacity
+              style={[styles.actionBtn, { flex: 1, backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}
+              onPress={() => { setRatingBooking(booking); setClientRating(5); setRatingModalVisible(true); }}
+            >
+              <Star size={16} color="#f59e0b" />
+              <Text style={[styles.actionBtnText, { color: '#f59e0b' }]}>{t('Rate Client', 'Évaluer le client', 'تقييم العميل')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -541,6 +672,51 @@ const ClientBookingsScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+
+      {/* Client Rating Modal */}
+      <Modal visible={ratingModalVisible} transparent animationType="slide" onRequestClose={() => setRatingModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+            <View style={[styles.dragHandle, { backgroundColor: colors.border }]} />
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{t('Rate Client', 'Évaluer le client', 'تقييم العميل')}</Text>
+            {ratingBooking && (
+              <Text style={{ color: colors.textMuted, marginBottom: 20, fontSize: 14 }}>
+                {ratingBooking.userName || 'Client'} • {ratingBooking.date}
+              </Text>
+            )}
+            <View style={styles.ratingStars}>
+              {[1,2,3,4,5].map(star => (
+                <TouchableOpacity key={star} onPress={() => setClientRating(star)} style={{ padding: 5 }}>
+                  <Star size={36} color={star <= clientRating ? '#f59e0b' : '#cbd5e1'} fill={star <= clientRating ? '#f59e0b' : 'transparent'} />
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={{ textAlign: 'center', color: colors.textMuted, fontSize: 13, marginTop: 10, marginBottom: 15 }}>
+              {clientRating >= 4 ? t('Serious client ✅', 'Client sérieux ✅', 'عميل جاد ✅') :
+               clientRating >= 3 ? t('Average client', 'Client moyen', 'عميل متوسط') :
+               t('Unserious client ⚠️', 'Client pas sérieux ⚠️', 'عميل غير جاد ⚠️')}
+            </Text>
+
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text, height: 80, textAlignVertical: 'top', marginHorizontal: 20 }]}
+              placeholder={t('Write a comment about this client... (optional)', 'Laissez un commentaire sur ce client... (optionnel)', 'اكتب تعليقاً عن هذا العميل... (اختياري)')}
+              placeholderTextColor={colors.textMuted}
+              multiline
+              value={clientComment}
+              onChangeText={setClientComment}
+            />
+
+            <View style={[styles.modalActions, { marginTop: 20 }]}>
+              <TouchableOpacity style={[styles.modalBtnCancel, { backgroundColor: colors.surface }]} onPress={() => setRatingModalVisible(false)}>
+                <Text style={[styles.modalBtnCancelText, { color: colors.textSecondary }]}>{t('Skip', 'Passer', 'تخطي')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalBtnConfirm} onPress={handleSubmitClientRating} disabled={ratingSubmitting}>
+                {ratingSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.modalBtnConfirmText}>{t('Submit Rating', 'Soumettre', 'إرسال التقييم')}</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -668,6 +844,7 @@ const styles = StyleSheet.create({
   modalBtnCancelText: { fontWeight: 'bold', color: '#64748b' },
   modalBtnConfirm: { flex: 2, paddingVertical: 15, alignItems: 'center', backgroundColor: '#3b82f6', borderRadius: 14 },
   modalBtnConfirmText: { fontWeight: 'bold', color: '#fff' },
+  ratingStars: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 10, backgroundColor: '#fffbeb', padding: 20, borderRadius: 16 },
 });
 
 export default ClientBookingsScreen;

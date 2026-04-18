@@ -1,7 +1,10 @@
 import 'react-native-gesture-handler';
+import { enableScreens } from 'react-native-screens';
+enableScreens(true);
+
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState, InteractionManager } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators, StackNavigationOptions } from '@react-navigation/stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -20,10 +23,10 @@ import ManageServiceScreen from './screens/ManageServiceScreen';
 import MapScreen from './screens/MapScreen';
 import ChatListScreen from './screens/ChatListScreen';
 import ChatScreen from './screens/ChatScreen';
-import PaymentScreen from './screens/PaymentScreen';
 import ClientBookingsScreen from './screens/ClientBookingsScreen';
-import PaymentHistoryScreen from './screens/PaymentHistoryScreen';
 import EmailVerificationScreen from './screens/EmailVerificationScreen';
+import RechargeScreen from './screens/RechargeScreen';
+import RefundScreen from './screens/RefundScreen';
 
 const Stack = createStackNavigator();
 
@@ -42,9 +45,10 @@ const SCREEN_OPTIONS: StackNavigationOptions = {
   gestureEnabled: true,
   cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
   transitionSpec: {
-    open:  { animation: 'timing', config: { duration: 220 } },
-    close: { animation: 'timing', config: { duration: 200 } },
+    open:  { animation: 'timing', config: { duration: 150 } },
+    close: { animation: 'timing', config: { duration: 120 } },
   },
+  detachPreviousScreen: true,
 };
 
 export default function App() {
@@ -157,9 +161,9 @@ export default function App() {
                   <Stack.Screen name="Map"            component={MapScreen} />
                   <Stack.Screen name="ChatList"       component={ChatListScreen} />
                   <Stack.Screen name="Chat"           component={ChatScreen} />
-                  <Stack.Screen name="Payment"        component={PaymentScreen} />
                   <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
-                  <Stack.Screen name="PaymentHistory" component={PaymentHistoryScreen} />
+                  <Stack.Screen name="Recharge"       component={RechargeScreen} />
+                  <Stack.Screen name="Refund"         component={RefundScreen} />
                 </>
               )}
             </Stack.Navigator>

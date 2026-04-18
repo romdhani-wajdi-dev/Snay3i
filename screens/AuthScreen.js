@@ -117,11 +117,16 @@ const AuthScreen = ({ navigation }) => {
             email,
             fullName,
             phoneNumber,
-            phoneVerified: false,
             region,
             city,
             emailVerified: false,
             online: true,
+            coins: 0,
+            hasReceivedProviderBonus: false,
+            clientRating: 0,
+            clientRatingCount: 0,
+            clientRatingTotal: 0,
+            isBanned: false,
             createdAt: new Date().toISOString()
           });
         } catch (dbError) {

@@ -29,6 +29,7 @@ class NotificationService {
       id: 'default',
       name: 'Default Channel',
       importance: AndroidImportance.HIGH,
+      sound: 'default',
     });
 
     // Channel for the foreground service
@@ -46,9 +47,11 @@ class NotificationService {
       android: {
         channelId: 'default',
         importance: AndroidImportance.HIGH,
+        sound: 'default',
         pressAction: {
           id: 'default',
         },
+        smallIcon: 'ic_launcher',
       },
       data,
     });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, FlatList, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions } from 'react-native';
-import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart } from 'lucide-react-native';
+import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, FlatList, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions, InteractionManager } from 'react-native';
+import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart, Lock } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
@@ -34,17 +34,96 @@ const ProfileDetailScreen = ({ route, navigation }) => {
   const [fullscreenImage, setFullscreenImage] = useState(null);
   const serviceImages = pro.serviceImages || [];
 
+  // Chat unlock checking
+  const [chatUnlocked, setChatUnlocked] = useState(false);
+
+  // Defer all Firestore listeners until navigation animation completes
   useEffect(() => {
-    if (!auth.currentUser) return;
-    const userRef = doc(db, 'users', auth.currentUser.uid);
-    const unsubUser = onSnapshot(userRef, (snap) => {
-      if (snap.exists()) {
-        const favs = snap.data().favorites || [];
-        setIsFavorite(favs.includes(pro.id));
+    if (!auth.currentUser || !pro.userId) return;
+
+    let unsubChat, unsubUser, unsubReactions, unsubReviews;
+
+    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+      // 1. Chat unlock check
+      const bookQ = query(
+        collection(db, 'bookings'),
+        where('userId', '==', auth.currentUser.uid)
+      );
+      unsubChat = onSnapshot(bookQ, (snap) => {
+        let hasUnlocked = false;
+        snap.forEach(docSnap => {
+          const data = docSnap.data();
+          if (data.proUserId === pro.userId && data.chatUnlocked === true) {
+            hasUnlocked = true;
+          }
+        });
+        setChatUnlocked(hasUnlocked);
+      }, (error) => {
+        console.log('ProfileDetail chat check error:', error.message);
+      });
+
+      // 2. Favorites listener
+      const userRef = doc(db, 'users', auth.currentUser.uid);
+      unsubUser = onSnapshot(userRef, (snap) => {
+        if (snap.exists()) {
+          const favs = snap.data().favorites || [];
+          setIsFavorite(favs.includes(pro.id));
+        }
+      });
+
+      // 3. Image reactions listener
+      if (pro.id) {
+        const proRef = doc(db, 'professionals', pro.id);
+        unsubReactions = onSnapshot(proRef, (snap) => {
+          if (snap.exists()) {
+            setImageReactions(snap.data().serviceImageReactions || {});
+          }
+        });
       }
+
+      // 4. Reviews listener
+      const proIdentifier = pro.id || pro.name || 'unknown';
+      const revQ = query(collection(db, 'reviews'), where('professionalId', '==', proIdentifier));
+      unsubReviews = onSnapshot(revQ, (snapshot) => {
+        const fetchedReviews = [];
+        let totalRating = 0;
+
+        snapshot.forEach((d) => {
+          const data = d.data();
+          fetchedReviews.push({ id: d.id, ...data });
+          totalRating += (data.rating || 0);
+        });
+
+        fetchedReviews.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        setReviews(fetchedReviews);
+
+        if (fetchedReviews.length > 0) {
+          const calculatedAverage = (totalRating / fetchedReviews.length).toFixed(1);
+          setAverageRating(calculatedAverage);
+          if (pro.id && String(pro.rating) !== String(calculatedAverage)) {
+            updateDoc(doc(db, 'professionals', pro.id), { rating: calculatedAverage, ratingCount: fetchedReviews.length }).catch(err => console.log('Auto-sync rating error:', err));
+          }
+        } else {
+          setAverageRating(0);
+          if (pro.id && pro.rating !== 'New') {
+            updateDoc(doc(db, 'professionals', pro.id), { rating: 'New', ratingCount: 0 }).catch(err => console.log('Auto-sync rating error:', err));
+          }
+        }
+        setLoadingReviews(false);
+      }, (error) => {
+        console.log("Error fetching reviews:", error);
+        setLoadingReviews(false);
+      });
     });
-    return unsubUser;
-  }, [pro.id]);
+
+    return () => {
+      interactionPromise.cancel();
+      if (unsubChat) unsubChat();
+      if (unsubUser) unsubUser();
+      if (unsubReactions) unsubReactions();
+      if (unsubReviews) unsubReviews();
+    };
+  }, [pro]);
 
   const toggleFavorite = async () => {
     if (!auth.currentUser) return;
@@ -59,19 +138,6 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       console.error('Toggle favorite error', e);
     }
   };
-
-  // Listen for image reactions
-  useEffect(() => {
-    if (!pro.id) return;
-    const proRef = doc(db, 'professionals', pro.id);
-    const unsubReactions = onSnapshot(proRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        setImageReactions(data.serviceImageReactions || {});
-      }
-    });
-    return unsubReactions;
-  }, [pro.id]);
 
   const handleToggleReaction = async (imageIndex) => {
     if (!auth.currentUser || !pro.id) return;
@@ -97,50 +163,6 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       console.error('Reaction toggle error:', e);
     }
   };
-
-  useEffect(() => {
-    // Real-time listener for reviews associated with this professional
-    const proIdentifier = pro.id || pro.name || 'unknown';
-
-    const q = query(collection(db, 'reviews'), where('professionalId', '==', proIdentifier));
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const fetchedReviews = [];
-      let totalRating = 0;
-
-      snapshot.forEach((d) => {
-        const data = d.data();
-        fetchedReviews.push({ id: d.id, ...data });
-        totalRating += (data.rating || 0);
-      });
-
-      // Sort reviews newest first visually
-      fetchedReviews.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-      setReviews(fetchedReviews);
-
-      if (fetchedReviews.length > 0) {
-        const calculatedAverage = (totalRating / fetchedReviews.length).toFixed(1);
-        setAverageRating(calculatedAverage);
-
-        // Auto-sync fix: if the professional's stored rating doesn't match reality, fix it silently!
-        if (pro.id && String(pro.rating) !== String(calculatedAverage)) {
-          updateDoc(doc(db, 'professionals', pro.id), { rating: calculatedAverage }).catch(err => console.log('Auto-sync rating error:', err));
-        }
-      } else {
-        setAverageRating(0); // 0 means 'New'
-        if (pro.id && pro.rating !== 'New') {
-          updateDoc(doc(db, 'professionals', pro.id), { rating: 'New' }).catch(err => console.log('Auto-sync rating error:', err));
-        }
-      }
-      setLoadingReviews(false);
-    }, (error) => {
-      console.log("Error fetching reviews:", error);
-      setLoadingReviews(false);
-    });
-
-    return unsubscribe;
-  }, [pro]);
 
   const handleSubmitReview = async () => {
     if (!commentInput.trim()) {
@@ -207,6 +229,20 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         type: 'info',
         title: t('Not Allowed', 'Non autorisé', 'غير مسموح'),
         message: t('You cannot chat with yourself.', 'Vous ne pouvez pas discuter avec vous-même.', 'لا يمكنك محادثة نفسك.'),
+        buttons: [{ text: 'OK' }]
+      });
+      return;
+    }
+
+    if (!chatUnlocked) {
+      showAlert({
+        type: 'info',
+        title: t('Chat Locked 🔒', 'Chat verrouillé 🔒', 'المحادثة مقفلة 🔒'),
+        message: t(
+          'Chat unlocks after the service provider accepts your booking.',
+          'Le chat se déverrouille après que le prestataire accepte votre réservation.',
+          'تُفتح المحادثة بعد أن يوافق مقدم الخدمة على حجزك.'
+        ),
         buttons: [{ text: 'OK' }]
       });
       return;
@@ -304,9 +340,11 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       <ScrollView showsVerticalScrollIndicator={false} removeClippedSubviews={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         <View style={styles.profileHeader}>
           <Image source={{ uri: pro.image || "https://randomuser.me/api/portraits/lego/1.jpg" }} style={styles.largeAvatar} />
-          <View style={styles.verifiedBadge}>
-            <ShieldCheck size={20} color="#fff" />
-          </View>
+          {pro.ratingCount >= 50 && (
+            <View style={styles.verifiedBadge}>
+              <ShieldCheck size={20} color="#fff" />
+            </View>
+          )}
         </View>
 
         <View style={styles.infoCenter}>
@@ -428,19 +466,16 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       {!isOwner && (
         <View style={styles.footer}>
           <TouchableOpacity 
-            style={styles.chatIconBtn} 
+            style={[styles.chatIconBtn, !chatUnlocked && { backgroundColor: '#f1f5f9', borderColor: '#cbd5e1' }]} 
             onPress={handleStartChat}
           >
-            <MessageSquare size={24} color="#2563eb" />
+            {chatUnlocked ? (
+              <MessageSquare size={24} color="#2563eb" />
+            ) : (
+              <Lock size={24} color="#94a3b8" />
+            )}
           </TouchableOpacity>
           
-          <TouchableOpacity 
-            style={styles.payBtn} 
-            onPress={() => navigation.navigate('Payment', { pro })}
-          >
-            <Text style={styles.payText}>{t('Pay', 'Payer', 'دفع')} {pro.price} DT</Text>
-          </TouchableOpacity>
-
           <TouchableOpacity style={styles.bookBtn} onPress={() => navigation.navigate('Booking', { pro })}>
             <Text style={styles.bookText}>{t('Book Now', 'Réserver', 'احجز الآن')}</Text>
           </TouchableOpacity>
@@ -590,19 +625,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', 
     justifyContent: 'center', 
     borderWidth: 1, 
-    borderColor: '#bfdbfe' 
+    borderColor: '#bfdbfe',
+    marginRight: 15
   },
-  payBtn: { 
-    backgroundColor: '#10b981', 
-    paddingHorizontal: 25, 
-    paddingVertical: 18, 
-    borderRadius: 25, 
-    elevation: 5,
-    marginHorizontal: 10,
-    flex: 1,
-    alignItems: 'center'
-  },
-  payText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
   bookBtn: { backgroundColor: '#3b82f6', paddingHorizontal: 25, paddingVertical: 18, borderRadius: 25, elevation: 5, flex: 1, alignItems: 'center' },
   bookText: { color: '#fff', fontWeight: 'bold', fontSize: 15 }
 });

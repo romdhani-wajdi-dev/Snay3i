@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Platform,
   StatusBar
 } from 'react-native';
+import { InteractionManager } from 'react-native';
 import { ScrollView, FlatList } from 'react-native-gesture-handler';
 import {
   Settings,
@@ -33,7 +34,9 @@ import {
   Heart,
   DollarSign,
   Globe,
-  Palette
+  Palette,
+  Coins,
+  RefreshCw
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
@@ -57,7 +60,7 @@ const CATEGORIES = [
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db, storage } from '../src/config/firebase';
 import { signOut, updateProfile } from 'firebase/auth';
-import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs, increment } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 const ProfileScreen = ({ navigation, route }) => {
   const { language, changeLanguage, theme, toggleTheme, t, colors } = useContext(AppContext);
@@ -108,6 +111,7 @@ const ProfileScreen = ({ navigation, route }) => {
   const currentUser = auth.currentUser;
 
   const [profileStats, setProfileStats] = useState({ rating: 'New', jobs: 0, active: 0 });
+  const [coinBalance, setCoinBalance] = useState(0);
 
   // Listen for selectedLocation from MapScreen pin-drop
   useEffect(() => {
@@ -120,80 +124,84 @@ const ProfileScreen = ({ navigation, route }) => {
     }
   }, [route?.params?.selectedLocation]);
 
-  // Auth listener
+  // Auth listener — deferred until navigation animation completes
   useEffect(() => {
     if (!currentUser) return;
 
-    // 1. Services Listener
-    const q = query(collection(db, 'professionals'), where('userId', '==', currentUser.uid));
-    const unsubscribeServices = onSnapshot(q, (snapshot) => {
-      const services = [];
-      snapshot.forEach((doc) => services.push({ id: doc.id, ...doc.data() }));
-      setMyServices(services);
-    });
+    let unsubServices, unsubNotifs, unsubUser, unsubStats;
 
-    // 2. Notification listener
-    const notifQuery = query(
-      collection(db, 'notifications'),
-      where('targetUserId', '==', currentUser.uid),
-      where('read', '==', false)
-    );
-    const unsubscribeNotifs = onSnapshot(notifQuery, (snapshot) => {
-      const notifs = [];
-      snapshot.forEach((doc) => notifs.push({ id: doc.id, ...doc.data() }));
-      setNotifications(notifs);
-    });
+    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+      // 1. Services Listener
+      const q = query(collection(db, 'professionals'), where('userId', '==', currentUser.uid));
+      unsubServices = onSnapshot(q, (snapshot) => {
+        const services = [];
+        snapshot.forEach((doc) => services.push({ id: doc.id, ...doc.data() }));
+        setMyServices(services);
+      });
 
-    // 3. User Profile Listener
-    const userDocRef = doc(db, 'users', currentUser.uid);
-    const unsubscribeUser = onSnapshot(userDocRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        const info = {
-          fullName: data.fullName || '',
-          phoneNumber: data.phoneNumber || '',
-          bio: data.bio || '',
-          location: data.location || '',
-          email: data.email || currentUser.email || '',
-          region: data.region || '',
-          city: data.city || '',
-          favorites: data.favorites || []
-        };
-        setUserData(info);
-        if (!initialUserData) setInitialUserData(info);
-        else setInitialUserData(prev => ({...prev, favorites: info.favorites}));
+      // 2. Notification listener
+      const notifQuery = query(
+        collection(db, 'notifications'),
+        where('targetUserId', '==', currentUser.uid),
+        where('read', '==', false)
+      );
+      unsubNotifs = onSnapshot(notifQuery, (snapshot) => {
+        const notifs = [];
+        snapshot.forEach((doc) => notifs.push({ id: doc.id, ...doc.data() }));
+        setNotifications(notifs);
+      });
 
-        // Restore avatar synchronization
-        if (data.avatar) {
-          setProfilePicture(data.avatar);
+      // 3. User Profile Listener
+      const userDocRef = doc(db, 'users', currentUser.uid);
+      unsubUser = onSnapshot(userDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          const info = {
+            fullName: data.fullName || '',
+            phoneNumber: data.phoneNumber || '',
+            bio: data.bio || '',
+            location: data.location || '',
+            email: data.email || currentUser.email || '',
+            region: data.region || '',
+            city: data.city || '',
+            favorites: data.favorites || []
+          };
+          setUserData(info);
+          setCoinBalance(data.coins || 0);
+          if (!initialUserData) setInitialUserData(info);
+          else setInitialUserData(prev => ({...prev, favorites: info.favorites}));
+
+          // Restore avatar synchronization
+          if (data.avatar) {
+            setProfilePicture(data.avatar);
+          }
+        } else {
+          // Fallback...
         }
-      } else {
-        // Fallback...
-      }
-    });
+      });
 
-    // 4. Dynamic Stats Listener
-    const bookingsQuery = query(
-      collection(db, 'bookings'),
-      where('proUserId', '==', currentUser.uid)
-    );
-    const unsubscribeStats = onSnapshot(bookingsQuery, (snapshot) => {
-      const allBookings = [];
-      snapshot.forEach(d => allBookings.push(d.data()));
-      
-      const completed = allBookings.filter(b => b.status === 'completed').length;
-      const active = allBookings.filter(b => b.status === 'accepted' || b.status === 'pending').length;
-      
-      // Calculate average rating if needed, but for now we'll take it from professionals
-      // If the user has multiple services, we'll average their ratings
-      setProfileStats(prev => ({ ...prev, jobs: completed, active: active }));
+      // 4. Dynamic Stats Listener
+      const bookingsQuery = query(
+        collection(db, 'bookings'),
+        where('proUserId', '==', currentUser.uid)
+      );
+      unsubStats = onSnapshot(bookingsQuery, (snapshot) => {
+        const allBookings = [];
+        snapshot.forEach(d => allBookings.push(d.data()));
+        
+        const completed = allBookings.filter(b => b.status === 'completed').length;
+        const active = allBookings.filter(b => b.status === 'accepted' || b.status === 'pending').length;
+        
+        setProfileStats(prev => ({ ...prev, jobs: completed, active: active }));
+      });
     });
 
     return () => {
-      unsubscribeServices();
-      unsubscribeNotifs();
-      unsubscribeUser();
-      unsubscribeStats();
+      interactionPromise.cancel();
+      if (unsubServices) unsubServices();
+      if (unsubNotifs) unsubNotifs();
+      if (unsubUser) unsubUser();
+      if (unsubStats) unsubStats();
     };
   }, [currentUser]);
 
@@ -381,7 +389,7 @@ const ProfileScreen = ({ navigation, route }) => {
   };
 
   const handlePublishService = async () => {
-    if (!serviceName || !selectedCategory || !jobTitle || !hourlyPrice || !location) {
+    if (!serviceName || !selectedCategory || !jobTitle || !location) {
       showAlert({ type: 'warning', title: t('Missing Fields', 'Champs manquants', 'حقول مفقودة'), message: t('Please fill in all required fields including a category.', 'Veuillez remplir tous les champs obligatoires y compris une catégorie.', 'يرجى ملء جميع الحقول المطلوبة بما في ذلك الفئة.'), buttons: [{ text: 'OK' }] });
       return;
     }
@@ -402,7 +410,7 @@ const ProfileScreen = ({ navigation, route }) => {
       const serviceData = {
         name: serviceName,
         job: jobTitle,
-        price: hourlyPrice,
+        price: '', // Removed hourly price
         location: location,
         rating: "New",
         category: selectedCategory,
@@ -425,29 +433,49 @@ const ProfileScreen = ({ navigation, route }) => {
       clearTimeout(timeoutId);
       setLoading(false); // Clear loading before showing alert
 
-      showAlert({
-        type: 'success',
-        title: t('Published!', 'Publié!', 'تم النشر!'),
-        message: t(`Your service "${jobTitle}" (${selectedCategory}) has been published!`, `Votre service "${jobTitle}" (${selectedCategory}) a été publié!`, `تم نشر خدمتك "${jobTitle}" (${selectedCategory})!`),
-        buttons: [{
-          text: 'OK',
-          onPress: () => {
-            setModalVisible(false);
-            setServiceName('');
-            setJobTitle('');
-            setSelectedCategory('');
-            setShowCategoryPicker(false);
-            setHourlyPrice('');
-            setLocation('');
-            setDescription('');
-            setImageUrl('');
-            setImageInputText('');
-            setShowImageInput(false);
-            setServiceImages([]);
-            setPinLocation(null);
-          }
-        }]
-      });
+      const finalizePublish = () => {
+        setModalVisible(false);
+        setServiceName('');
+        setJobTitle('');
+        setSelectedCategory('');
+        setShowCategoryPicker(false);
+        setHourlyPrice('');
+        setLocation('');
+        setDescription('');
+        setImageUrl('');
+        setImageInputText('');
+        setShowImageInput(false);
+        setServiceImages([]);
+        setPinLocation(null);
+      };
+
+      if (myServices.length === 0 && (!userData || !userData.hasReceivedProviderBonus)) {
+        try {
+          await updateDoc(doc(db, 'users', currentUser.uid), {
+            coins: increment(3),
+            hasReceivedProviderBonus: true
+          });
+        } catch (e) {
+          console.log('Failed to add bonus coins:', e);
+        }
+        showAlert({
+          type: 'success',
+          title: t('Bonus Unlocked! 🎉', 'Bonus Débloqué ! 🎉', 'تم فتح المكافأة! 🎉'),
+          message: t(
+            `Your service was published! As a new provider, you've received 3 Free Coins for your first bookings.`,
+            `Service publié ! En tant que nouveau prestataire, vous avez reçu 3 Coins gratuits.`,
+            `تم النشر! بصفتك مزودًا جديدًا، حصلت على 3 عملات مجانية لأول حجوزاتك.`
+          ),
+          buttons: [{ text: 'Awesome!', onPress: finalizePublish }]
+        });
+      } else {
+        showAlert({
+          type: 'success',
+          title: t('Published!', 'Publié!', 'تم النشر!'),
+          message: t(`Your service "${jobTitle}" (${selectedCategory}) has been published!`, `Votre service "${jobTitle}" (${selectedCategory}) a été publié!`, `تم نشر خدمتك "${jobTitle}" (${selectedCategory})!`),
+          buttons: [{ text: 'OK', onPress: finalizePublish }]
+        });
+      }
     } catch (error) {
       clearTimeout(timeoutId);
       console.error('Publication error:', error);
@@ -640,6 +668,26 @@ const ProfileScreen = ({ navigation, route }) => {
           </View>
         </View>
 
+        {/* COINS BALANCE CARD */}
+        <View style={styles.menuSection}>
+          <TouchableOpacity
+            style={styles.coinsCard}
+            onPress={() => navigation.navigate('Recharge')}
+            activeOpacity={0.8}
+          >
+            <View style={styles.coinsLeft}>
+              <Text style={styles.coinsEmoji}>🪙</Text>
+              <View>
+                <Text style={styles.coinsLabel}>{t('My Coins', 'Mes Coins', 'عملاتي')}</Text>
+                <Text style={styles.coinsValue}>{coinBalance} <Text style={styles.coinsCurrency}>Coins</Text></Text>
+              </View>
+            </View>
+            <View style={styles.rechargeBtn}>
+              <Text style={styles.rechargeBtnText}>{t('Recharge', 'Recharger', 'شحن')}</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
         {/* SECTION : AJOUT DE SERVICE */}
         <View style={styles.menuSection}>
           <Text style={[styles.menuTitle, { color: colors.textSecondary }]}>{t('Service Provider', 'Prestataire de service', 'مقدم الخدمة')}</Text>
@@ -762,12 +810,12 @@ const ProfileScreen = ({ navigation, route }) => {
 
             <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
 
-            <TouchableOpacity style={styles.groupedMenuItem} onPress={() => navigation.navigate('PaymentHistory')}>
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={() => navigation.navigate('Refund')}>
               <View style={styles.menuLeft}>
-                <View style={[styles.iconBox, { backgroundColor: '#f0fdf4' }]}>
-                  <DollarSign size={22} color="#16a34a" />
+                <View style={[styles.iconBox, { backgroundColor: '#fef3c7' }]}>
+                  <RefreshCw size={22} color="#d97706" />
                 </View>
-                <Text style={[styles.menuText, { color: colors.text }]}>{t('Payment & History', 'Paiement et Historique', 'الدفع والسجل')}</Text>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('Refund Requests', 'Demandes de remboursement', 'طلبات الاسترجاع')}</Text>
               </View>
               <ChevronRight size={20} color={colors.textMuted} />
             </TouchableOpacity>
@@ -885,16 +933,6 @@ const ProfileScreen = ({ navigation, route }) => {
                 placeholderTextColor={colors.textMuted}
                 value={jobTitle}
                 onChangeText={setJobTitle}
-              />
-
-              <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Hourly Price (DT/h)', 'Prix horaire (DT/h)', 'السعر بالساعة (دت/س)')}</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.input, borderColor: colors.inputBorder, color: colors.text }]}
-                placeholder="e.g. 35"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="numeric"
-                value={hourlyPrice}
-                onChangeText={setHourlyPrice}
               />
 
               <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Location (City or District)', 'Localisation (Ville ou Quartier)', 'الموقع (المدينة أو الحي)')}</Text>
@@ -1248,6 +1286,17 @@ const styles = StyleSheet.create({
   categoryOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15 },
   categoryOptionSelected: { backgroundColor: '#eff6ff' },
   categoryOptionText: { fontSize: 16, color: '#334155' },
+
+  // Coins Card
+  coinsCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f59e0b', padding: 20, borderRadius: 20, elevation: 4, shadowColor: '#f59e0b', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  coinsLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  coinsEmoji: { fontSize: 32 },
+  coinsLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600' },
+  coinsValue: { color: '#fff', fontSize: 26, fontWeight: '900' },
+  coinsCurrency: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.8)' },
+  rechargeBtn: { backgroundColor: '#fff', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 14 },
+  rechargeBtnText: { color: '#f59e0b', fontWeight: '800', fontSize: 14 },
+  statDivider: { width: 1, height: 30, backgroundColor: '#e2e8f0' },
 });
 
 export default ProfileScreen;
