@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingVi
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { User, Mail, Lock, ArrowRight, Github, Chrome, Phone, Eye, EyeOff, MapPin, ChevronDown, Home } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, sendEmailVerification } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import REGIONS from '../src/data/regions';
 import { useCustomAlert } from '../src/components/CustomAlert';
@@ -73,6 +73,14 @@ const AuthScreen = ({ navigation }) => {
     }
   };
 
+  // Validate phone format (Tunisian 8-digit or international +xxx)
+  const isValidPhone = (raw) => {
+    const cleaned = raw.replace(/\s/g, '').replace(/-/g, '');
+    if (cleaned.startsWith('+') && cleaned.length >= 10) return true;
+    if (/^[2-9]\d{7}$/.test(cleaned)) return true;
+    return false;
+  };
+
   const handleAuth = async () => {
     if (!email || !password) {
       showAlert({ type: 'warning', title: t_('Validation Error', 'Erreur de validation', 'خطأ في التحقق'), message: t_('Email and password are required to proceed.', 'L\'e-mail et le mot de passe sont requis pour continuer.', 'البريد الإلكتروني وكلمة المرور مطلوبان للمتابعة.'), buttons: [{ text: 'OK' }] });
@@ -89,6 +97,11 @@ const AuthScreen = ({ navigation }) => {
           setLoading(false);
           return;
         }
+        if (!isValidPhone(phoneNumber)) {
+          showAlert({ type: 'warning', title: t_('Invalid Phone', 'Téléphone invalide', 'هاتف غير صالح'), message: t_('Please enter a valid phone number before signing up.', 'Veuillez entrer un numéro de téléphone valide avant de vous inscrire.', 'يرجى إدخال رقم هاتف صالح قبل التسجيل.'), buttons: [{ text: 'OK' }] });
+          setLoading(false);
+          return;
+        }
         if (!region || !city) {
           showAlert({ type: 'warning', title: t_('Location Required', 'Localisation requise', 'الموقع مطلوب'), message: t_('Region and City selection is mandatory for account creation.', 'La sélection de la région et de la ville est obligatoire pour la création du compte.', 'اختيار المنطقة والمدينة إلزامي لإنشاء الحساب.'), buttons: [{ text: 'OK' }] });
           setLoading(false);
@@ -96,7 +109,7 @@ const AuthScreen = ({ navigation }) => {
         }
         const userCredential = await createUserWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
-        
+
         try {
           await updateProfile(user, { displayName: fullName });
           await setDoc(doc(db, 'users', user.uid), {
@@ -104,15 +117,25 @@ const AuthScreen = ({ navigation }) => {
             email,
             fullName,
             phoneNumber,
+            phoneVerified: false,
             region,
             city,
-            online: true,   // Set online on signup
+            emailVerified: false,
+            online: true,
             createdAt: new Date().toISOString()
           });
         } catch (dbError) {
-          console.log("Firestore error (likely missing rules), but user was created:", dbError);
+          console.log('Firestore error (likely missing rules), but user was created:', dbError);
         }
-        // Navigation handled globally in App.tsx
+
+        // Send email verification
+        try {
+          await sendEmailVerification(user);
+        } catch (evErr) {
+          console.log('sendEmailVerification error:', evErr);
+        }
+
+        // Navigation to EmailVerification handled by App.tsx (emailVerified check)
       }
     } catch (error) {
       showAlert({ type: 'error', title: t_('Authentication Failed', 'Échec de l\'authentification', 'فشلت المصادقة'), message: getFirebaseErrorMessage(error), buttons: [{ text: 'OK' }] });
@@ -143,7 +166,14 @@ const AuthScreen = ({ navigation }) => {
                   </View>
                   <View style={styles.inputWrapper}>
                     <Phone size={20} color="#94a3b8" />
-                    <TextInput placeholder="Phone Number" style={styles.input} placeholderTextColor="#94a3b8" keyboardType="phone-pad" value={phoneNumber} onChangeText={setPhoneNumber} />
+                    <TextInput
+                      placeholder={t_('Phone Number', 'Numéro de téléphone', 'رقم الهاتف')}
+                      style={styles.input}
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="phone-pad"
+                      value={phoneNumber}
+                      onChangeText={setPhoneNumber}
+                    />
                   </View>
                 </>
               )}
@@ -269,6 +299,11 @@ const styles = StyleSheet.create({
   title: { fontSize: 42, fontWeight: 'bold', color: '#1e293b', lineHeight: 50 },
   underline: { width: 60, height: 6, backgroundColor: '#3b82f6', marginTop: 10, borderRadius: 3 },
   inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 15, height: 60, borderRadius: 16, marginBottom: 16, borderWidth: 1, borderColor: '#e2e8f0', elevation: 2 },
+  inputWrapperVerified: { borderColor: '#22c55e', borderWidth: 1.5 },
+  verifyBadge: { backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#2563eb' },
+  verifyBadgeText: { color: '#2563eb', fontSize: 12, fontWeight: '700' },
+  verifyBadgeSuccess: { backgroundColor: '#f0fdf4', borderColor: '#22c55e' },
+  verifyBadgeTextSuccess: { color: '#22c55e' },
   input: { flex: 1, marginLeft: 12, fontSize: 16, color: '#000' },
   mainButton: { backgroundColor: '#3b82f6', height: 60, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', elevation: 4, marginTop: 10 },
   buttonText: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginRight: 10 },

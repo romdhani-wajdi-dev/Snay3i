@@ -23,6 +23,7 @@ import ChatScreen from './screens/ChatScreen';
 import PaymentScreen from './screens/PaymentScreen';
 import ClientBookingsScreen from './screens/ClientBookingsScreen';
 import PaymentHistoryScreen from './screens/PaymentHistoryScreen';
+import EmailVerificationScreen from './screens/EmailVerificationScreen';
 
 const Stack = createStackNavigator();
 
@@ -49,15 +50,33 @@ const SCREEN_OPTIONS: StackNavigationOptions = {
 export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<any>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
 
   // 1. Handle user authentication state
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((u) => {
       setUser(u);
+      setEmailVerified(u?.emailVerified ?? false);
       if (initializing) setInitializing(false);
     });
     return unsubscribe;
   }, []);
+
+  // 2. Poll email verification status every 4s when user is logged in but not verified
+  useEffect(() => {
+    if (!user || emailVerified) return;
+    const interval = setInterval(async () => {
+      try {
+        await auth.currentUser?.reload();
+        const freshUser = auth.currentUser;
+        if (freshUser?.emailVerified) {
+          setEmailVerified(true);
+          clearInterval(interval);
+        }
+      } catch (_) {}
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [user, emailVerified]);
 
   // 2. Handle Online/Offline Presence & Notifications
   useEffect(() => {
@@ -117,11 +136,17 @@ export default function App() {
         <NavigationContainer>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <Stack.Navigator
-              initialRouteName={user ? 'Home' : 'Auth'}
+              initialRouteName={user ? (emailVerified ? 'Home' : 'EmailVerification') : 'Auth'}
               screenOptions={SCREEN_OPTIONS}
             >
               {!user ? (
-                <Stack.Screen name="Auth" component={AuthScreen} />
+                <>
+                  <Stack.Screen name="Auth" component={AuthScreen} />
+                </>
+              ) : !emailVerified ? (
+                <>
+                  <Stack.Screen name="EmailVerification" component={EmailVerificationScreen} />
+                </>
               ) : (
                 <>
                   <Stack.Screen name="Home"           component={HomeScreen} />

@@ -237,7 +237,7 @@ const BookingScreen = ({ route, navigation }) => {
       const bookingData = {
         userId: user.uid,
         userName: user.displayName || 'Client User',
-        proId: pro.id,
+        proId: pro.id || pro.userId || pro.proUserId || 'unknown_pro',
         proUserId: pro.userId || pro.proUserId || null,
         proName: pro.name || pro.job || 'Professional Service',
         date: selectedDate,
