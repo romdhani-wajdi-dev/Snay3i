@@ -21,20 +21,19 @@ import {
   TrendingUp,
   TrendingDown,
   Clock,
-  CheckCircle2,
-  XCircle,
+  Check,
+  X,
   Briefcase,
   Users,
   BarChart3,
   Star,
-  AlertCircle,
+  AlertTriangle,
   Home,
   User,
   MapPin,
   MessageSquare,
   ChevronRight,
   Bell,
-  X,
 } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import {
@@ -249,11 +248,6 @@ const ManageServiceScreen = ({ navigation }) => {
     [bookings]
   );
 
-  const totalEarned = useMemo(
-    () => acceptedBookings.reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0),
-    [acceptedBookings]
-  );
-
   const acceptanceRate = useMemo(() => {
     const decided = bookings.filter((b) => b.status === 'accepted' || b.status === 'rejected');
     if (decided.length === 0) return 100;
@@ -261,122 +255,118 @@ const ManageServiceScreen = ({ navigation }) => {
     return Math.round((accepted / decided.length) * 100);
   }, [bookings]);
 
-  // Earnings by period
-  const earningsData = useMemo(() => {
-    const now = new Date();
-    const getDateObj = (dateStr) => new Date(dateStr + 'T00:00:00');
-
-    const filterByRange = (daysBack) => {
-      const cutoff = new Date();
-      cutoff.setDate(now.getDate() - daysBack);
-      return acceptedBookings
-        .filter((b) => getDateObj(b.date) >= cutoff && getDateObj(b.date) <= now)
-        .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
-    };
-
-    const daily = acceptedBookings
-      .filter((b) => b.date === todayStr)
-      .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
-
-    const weekly = filterByRange(7);
-    const monthly = filterByRange(30);
-
-    // Previous period for comparison
-    const prevDaily = acceptedBookings
-      .filter((b) => {
-        const yesterday = new Date();
-        yesterday.setDate(now.getDate() - 1);
-        return b.date === yesterday.toISOString().split('T')[0];
-      })
-      .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
-
-    const prevWeekly = (() => {
-      const start = new Date();
-      start.setDate(now.getDate() - 14);
-      const end = new Date();
-      end.setDate(now.getDate() - 7);
-      return acceptedBookings
-        .filter((b) => getDateObj(b.date) >= start && getDateObj(b.date) < end)
-        .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
-    })();
-
-    const prevMonthly = (() => {
-      const start = new Date();
-      start.setDate(now.getDate() - 60);
-      const end = new Date();
-      end.setDate(now.getDate() - 30);
-      return acceptedBookings
-        .filter((b) => getDateObj(b.date) >= start && getDateObj(b.date) < end)
-        .reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
-    })();
-
-    return {
-      daily: { amount: daily, prev: prevDaily },
-      weekly: { amount: weekly, prev: prevWeekly },
-      monthly: { amount: monthly, prev: prevMonthly },
-    };
-  }, [acceptedBookings, todayStr]);
-
-  const currentEarnings = earningsData[earningsPeriod];
-  const earningsChange = currentEarnings.prev > 0
-    ? Math.round(((currentEarnings.amount - currentEarnings.prev) / currentEarnings.prev) * 100)
-    : currentEarnings.amount > 0 ? 100 : 0;
-
   // Booking actions
   const handleAction = async (booking, newStatus, isCancel = false) => {
     try {
-      await updateDoc(doc(db, 'bookings', booking.id), { status: newStatus });
+      const currentUser = auth.currentUser;
 
-      // Notify client
-      if (booking.userId) {
-        const message = isCancel
-           ? `Nous sommes désolés, mais le prestataire ${userName} a dû annuler votre réservation pour le ${booking.date} suite à un imprévu.`
-           : `${userName} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`;
-           
-        await addDoc(collection(db, 'notifications'), {
-          targetUserId: booking.userId,
-          type: 'booking_response',
-          message: message,
-          read: false,
-          createdAt: new Date().toISOString(),
-          bookingId: booking.id,
-        });
+      const executeProAction = async () => {
+        try {
+          if (newStatus === 'accepted') {
+            await updateDoc(doc(db, 'users', currentUser.uid), { coins: require('firebase/firestore').increment(-1) });
+          }
 
-        // Trigger Push Notification
-        await require('../src/services/notificationService').default.sendVercelPush(
-          db,
-          booking.userId,
-          'Mise à jour de réservation',
-          message,
-          { type: 'booking_response' }
-        );
-      }
+          const updatePayload = { status: newStatus };
+          if (newStatus === 'accepted') {
+            updatePayload.chatUnlocked = true;
+            updatePayload.coinDeducted = true;
+          }
+
+          await updateDoc(doc(db, 'bookings', booking.id), updatePayload);
+
+          // Notify client
+          if (booking.userId) {
+            const message = isCancel
+              ? `Nous sommes désolés, mais le prestataire ${auth.currentUser?.displayName || 'prestataire'} a dû annuler votre réservation pour le ${booking.date} suite à un imprévu.`
+              : `${auth.currentUser?.displayName || 'Le prestataire'} a ${newStatus === 'accepted' ? 'accepté' : 'refusé'} votre demande de service.`;
+              
+            await addDoc(collection(db, 'notifications'), {
+              targetUserId: booking.userId,
+              type: 'booking_response',
+              message: message,
+              read: false,
+              createdAt: new Date().toISOString(),
+              bookingId: booking.id,
+            });
+
+            // Trigger Push Notification
+            await require('../src/services/notificationService').default.sendVercelPush(
+              db,
+              booking.userId,
+              'Mise à jour de réservation',
+              message,
+              { type: 'booking_response' }
+            );
+          }
+
+          if (newStatus === 'accepted') {
+            await require('../src/services/notificationService').default.scheduleBookingReminder(
+                booking,
+                "Upcoming Booking",
+                `Reminder: You have a booking tomorrow at ${booking.slot}.`
+            );
+          }
+
+          // SYNC: Mark all related unread notifications as read
+          const syncQuery = query(
+            collection(db, 'notifications'),
+            where('bookingId', '==', booking.id),
+            where('read', '==', false)
+          );
+          const syncSnap = await getDocs(syncQuery);
+          for (const d of syncSnap.docs) {
+            await updateDoc(doc(db, 'notifications', d.id), { read: true });
+          }
+
+          showAlert({
+            type: isCancel ? 'warning' : (newStatus === 'accepted' ? 'success' : 'error'),
+            title: isCancel ? t('Cancelled', 'Annulé', 'تم الإلغاء') : (newStatus === 'accepted' ? t('✅ Accepted (-1 🪙)', '✅ Accepté (-1 🪙)', '✅ تم القبول (-1 🪙)') : t('❌ Rejected', '❌ Refusé', '❌ تم الرفض')),
+            message: t(`Booking ${isCancel ? 'cancelled' : newStatus}. Client has been notified.`, `Réservation ${isCancel ? 'annulée' : newStatus}. Le client a été notifié.`, `تم ${isCancel ? 'إلغاء' : (newStatus === 'accepted' ? 'قبول' : 'رفض')} الحجز. تم إعلام العميل.`),
+            buttons: [{ text: 'OK' }]
+          });
+        } catch (error) {
+          showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
+        }
+      };
 
       if (newStatus === 'accepted') {
-         await require('../src/services/notificationService').default.scheduleBookingReminder(
-             booking,
-             "Upcoming Booking",
-             `Reminder: You have a booking tomorrow at ${booking.slot}.`
-         );
-      }
+        const userSnap = await require('firebase/firestore').getDoc(doc(db, 'users', currentUser.uid));
+        const currentCoins = userSnap.exists() ? (userSnap.data().coins || 0) : 0;
+        
+        if (currentCoins < 1) {
+          showAlert({
+            type: 'warning',
+            title: t('Insufficient Coins 🪙', 'Coins insuffisants 🪙', 'عملات غير كافية 🪙'),
+            message: t(
+              'You need at least 1 coin to accept a booking. Please recharge your balance.',
+              'Vous avez besoin d\'au moins 1 coin pour accepter une réservation. Veuillez recharger votre solde.',
+              'تحتاج إلى عملة واحدة على الأقل لقبول حجز. يرجى شحن رصيدك.'
+            ),
+            buttons: [
+              { text: t('Recharge', 'Recharger', 'شحن'), onPress: () => navigation.navigate('Recharge') },
+              { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
+            ]
+          });
+          return;
+        }
 
-      // SYNC: Mark all related unread notifications as read
-      const syncQuery = query(
-        collection(db, 'notifications'),
-        where('bookingId', '==', booking.id),
-        where('read', '==', false)
-      );
-      const syncSnap = await getDocs(syncQuery);
-      for (const d of syncSnap.docs) {
-        await updateDoc(doc(db, 'notifications', d.id), { read: true });
+        showAlert({
+          type: 'info',
+          title: t('Deduct 1 Coin?', 'Déduire 1 Coin?', 'خصم 1 عملة؟'),
+          message: t(
+            '1 coin will be deducted from your balance to accept this booking. Proceed?',
+            '1 coin sera déduit de votre solde pour accepter cette réservation. Continuer?',
+            'سيتم خصم 1 عملة من رصيدك لقبول هذا الحجز. هل تريد المتابعة؟'
+          ),
+          buttons: [
+            { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
+            { text: t('Yes, Accept', 'Oui, Accepter', 'نعم، أوافق'), onPress: executeProAction }
+          ]
+        });
+        return;
+      } else {
+        await executeProAction();
       }
-
-      showAlert({
-        type: isCancel ? 'warning' : (newStatus === 'accepted' ? 'success' : 'error'),
-        title: isCancel ? t('Cancelled', 'Annulé', 'تم الإلغاء') : (newStatus === 'accepted' ? t('✅ Accepted', '✅ Accepté', '✅ تم القبول') : t('❌ Rejected', '❌ Refusé', '❌ تم الرفض')),
-        message: t(`Booking ${isCancel ? 'cancelled' : newStatus}. Client has been notified.`, `Réservation ${isCancel ? 'annulée' : newStatus}. Le client a été notifié.`, `تم ${isCancel ? 'إلغاء' : (newStatus === 'accepted' ? 'قبول' : 'رفض')} الحجز. تم إعلام العميل.`),
-        buttons: [{ text: 'OK' }]
-      });
     } catch (error) {
       showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
     }
@@ -532,7 +522,6 @@ const ManageServiceScreen = ({ navigation }) => {
           keyboardShouldPersistTaps="handled"
           data={[
             { key: 'stat_0', bg: '#eff6ff', iconBg: '#3b82f6', icon: <Calendar size={20} color="#fff" />, value: todayBookings.length, label: t('Today', "Aujourd'hui", 'اليوم') },
-            { key: 'stat_1', bg: '#f0fdf4', iconBg: '#22c55e', icon: <DollarSign size={20} color="#fff" />, value: totalEarned + ' DT', label: t('Total Earned', 'Total gagné', 'إجمالي الأرباح') },
             { key: 'stat_2', bg: '#fef3c7', iconBg: '#f59e0b', icon: <Star size={20} color="#fff" />, value: acceptanceRate + '%', label: t('Accept Rate', "Taux d'acceptation", 'معدل القبول') },
             { key: 'stat_3', bg: '#fdf2f8', iconBg: '#ec4899', icon: <Briefcase size={20} color="#fff" />, value: myServices.length, label: t('Services', 'Services', 'الخدمات') },
             { key: 'stat_4', bg: '#f5f3ff', iconBg: '#8b5cf6', icon: <Users size={20} color="#fff" />, value: bookings.length, label: t('All Bookings', 'Toutes les réserv.', 'كل الحجوزات') },
@@ -547,65 +536,6 @@ const ManageServiceScreen = ({ navigation }) => {
           )}
         />
 
-        {/* ═══════ EARNINGS OVERVIEW ═══════ */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>💰 {t('Earnings Overview', 'Aperçu des gains', 'نظرة عامة على الأرباح')}</Text>
-          <View style={styles.earningsCard}>
-            {/* Period Tabs */}
-            <View style={styles.periodTabs}>
-              {['daily', 'weekly', 'monthly'].map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  style={[styles.periodTab, earningsPeriod === p && styles.periodTabActive]}
-                  onPress={() => setEarningsPeriod(p)}
-                >
-                  <Text style={[styles.periodTabText, earningsPeriod === p && styles.periodTabTextActive]}>
-                    {p === 'daily' ? t('Daily', 'Quotidien', 'يومي') : p === 'weekly' ? t('Weekly', 'Hebdomadaire', 'أسبوعي') : t('Monthly', 'Mensuel', 'شهري')}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Amount */}
-            <View style={styles.earningsAmountRow}>
-              <Text style={styles.earningsAmount}>{currentEarnings.amount} DT</Text>
-              <View style={[
-                styles.changeBadge,
-                { backgroundColor: earningsChange >= 0 ? '#dcfce7' : '#fef2f2' }
-              ]}>
-                {earningsChange >= 0 ? (
-                  <TrendingUp size={14} color="#16a34a" />
-                ) : (
-                  <TrendingDown size={14} color="#dc2626" />
-                )}
-                <Text style={[
-                  styles.changeText,
-                  { color: earningsChange >= 0 ? '#16a34a' : '#dc2626' }
-                ]}>
-                  {earningsChange >= 0 ? '+' : ''}{earningsChange}%
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.earningsSubtext}>
-              {t('vs previous ', 'vs ', 'مقارنة بـ ')}{earningsPeriod === 'daily' ? t('day', 'jour', 'اليوم السابق') : earningsPeriod === 'weekly' ? t('week', 'semaine', 'الأسبوع السابق') : t('month', 'mois', 'الشهر السابق')}
-            </Text>
-
-            {/* Progress Bar */}
-            <View style={styles.progressBarBg}>
-              <View style={[
-                styles.progressBarFill,
-                {
-                  width: `${Math.min(100, currentEarnings.prev > 0
-                    ? (currentEarnings.amount / currentEarnings.prev) * 100
-                    : currentEarnings.amount > 0 ? 100 : 0
-                  )}%`,
-                  backgroundColor: earningsChange >= 0 ? '#22c55e' : '#f59e0b',
-                }
-              ]} />
-            </View>
-          </View>
-        </View>
-
         {/* ═══════ TODAY'S BOOKINGS ═══════ */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -617,7 +547,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
           {todayBookings.length === 0 ? (
             <View style={styles.emptyState}>
-              <AlertCircle size={48} color="#cbd5e1" />
+              <AlertTriangle size={48} color="#cbd5e1" />
               <Text style={styles.emptyTitle}>{t('No bookings today', "Aucune réservation aujourd'hui", 'لا توجد حجوزات اليوم')}</Text>
               <Text style={styles.emptySubtext}>{t('Enjoy your free time! Check back later for new requests.', 'Profitez de votre temps libre! Revenez plus tard pour de nouvelles demandes.', 'استمتع بوقتك! عد لاحقًا للطلبات الجديدة.')}</Text>
             </View>
@@ -641,10 +571,6 @@ const ManageServiceScreen = ({ navigation }) => {
                       <Clock size={14} color="#64748b" />
                       <Text style={styles.bookingDetailText}>{booking.slot || t('TBD', 'À déterminer', 'يُحدد لاحقًا')}</Text>
                     </View>
-                    <View style={styles.bookingDetail}>
-                      <DollarSign size={14} color="#64748b" />
-                      <Text style={styles.bookingDetailText}>{booking.price} DT</Text>
-                    </View>
                   </View>
 
                   {booking.description ? (
@@ -667,14 +593,14 @@ const ManageServiceScreen = ({ navigation }) => {
                         style={[styles.actionBtn, styles.acceptBtn]}
                         onPress={() => handleAction(booking, 'accepted')}
                       >
-                        <CheckCircle2 size={18} color="#fff" />
+                        <Check size={18} color="#fff" />
                         <Text style={styles.actionBtnText}>{t('Accept', 'Accepter', 'قبول')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.actionBtn, styles.rejectBtn]}
                         onPress={() => handleAction(booking, 'rejected')}
                       >
-                        <XCircle size={18} color="#fff" />
+                        <X size={18} color="#fff" />
                         <Text style={styles.actionBtnText}>{t('Reject', 'Refuser', 'رفض')}</Text>
                       </TouchableOpacity>
                     </View>
@@ -693,7 +619,7 @@ const ManageServiceScreen = ({ navigation }) => {
                            ]
                         })}
                       >
-                        <AlertCircle size={18} color="#ef4444" />
+                        <AlertTriangle size={18} color="#ef4444" />
                         <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel Accepted Booking', 'Annuler la réservation', 'إلغاء الحجز المقبول')}</Text>
                       </TouchableOpacity>
                     </View>
@@ -826,9 +752,6 @@ const ManageServiceScreen = ({ navigation }) => {
           ) : (
             myServices.map((svc) => {
               const svcBookings = bookings.filter(b => b.proId === svc.id);
-              const svcEarned = svcBookings
-                .filter(b => b.status === 'accepted')
-                .reduce((s, b) => s + (parseFloat(b.price) || 0), 0);
               return (
                 <View key={svc.id} style={styles.serviceRow}>
                   <View style={[styles.serviceDot, {
@@ -842,11 +765,10 @@ const ManageServiceScreen = ({ navigation }) => {
                   }]} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.serviceName}>{svc.job || svc.name}</Text>
-                    <Text style={styles.serviceCategory}>{svc.category} · {svc.price} DT/h</Text>
+                    <Text style={styles.serviceCategory}>{svc.category}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={styles.serviceBookingCount}>{svcBookings.length} {t('bookings', 'réservations', 'حجوزات')}</Text>
-                    <Text style={styles.serviceEarned}>{svcEarned} {t('DT earned', 'DT gagnés', 'دينار مكتسب')}</Text>
                   </View>
                 </View>
               );

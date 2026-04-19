@@ -7,6 +7,9 @@ import {
   ScrollView,
   ActivityIndicator,
   Modal,
+  TextInput,
+  FlatList,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -65,6 +68,10 @@ const ClientBookingsScreen = ({ navigation }) => {
   const [clientComment, setClientComment] = useState('');
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
 
+  // Details Modal state
+  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
+  const [selectedBookingDetails, setSelectedBookingDetails] = useState(null);
+
   const dates = useMemo(() => {
     const days = [];
     const now = new Date();
@@ -96,7 +103,15 @@ const ClientBookingsScreen = ({ navigation }) => {
     const unsub1 = onSnapshot(q1, (snap) => {
       const b = [];
       snap.forEach(d => b.push({ id: d.id, ...d.data() }));
-      b.sort((a, bx) => new Date(bx.createdAt || 0) - new Date(a.createdAt || 0));
+      b.sort((a, bx) => {
+        const getMs = (dateVal) => {
+           if (!dateVal) return 0;
+           if (typeof dateVal === 'string') return new Date(dateVal).getTime();
+           if (dateVal.toDate) return dateVal.toDate().getTime();
+           return new Date(dateVal).getTime();
+        };
+        return getMs(bx.createdAt) - getMs(a.createdAt);
+      });
       setClientBookings(b);
       maybeFinish();
     });
@@ -106,7 +121,15 @@ const ClientBookingsScreen = ({ navigation }) => {
     const unsub2 = onSnapshot(q2, (snap) => {
       const b = [];
       snap.forEach(d => b.push({ id: d.id, ...d.data() }));
-      b.sort((a, bx) => new Date(bx.createdAt || 0) - new Date(a.createdAt || 0));
+      b.sort((a, bx) => {
+        const getMs = (dateVal) => {
+           if (!dateVal) return 0;
+           if (typeof dateVal === 'string') return new Date(dateVal).getTime();
+           if (dateVal.toDate) return dateVal.toDate().getTime();
+           return new Date(dateVal).getTime();
+        };
+        return getMs(bx.createdAt) - getMs(a.createdAt);
+      });
       setProBookings(b);
       maybeFinish();
     });
@@ -179,10 +202,100 @@ const ClientBookingsScreen = ({ navigation }) => {
     try {
       const currentUser = auth.currentUser;
 
-      // COIN CHECK: When accepting, deduct 1 coin
+      const executeProAction = async () => {
+        try {
+          if (newStatus === 'accepted') {
+            await updateDoc(doc(db, 'users', currentUser.uid), { coins: increment(-1) });
+          }
+
+          const updatePayload = { status: newStatus };
+          if (newStatus === 'accepted') {
+            updatePayload.chatUnlocked = true;
+            updatePayload.coinDeducted = true;
+          }
+          await updateDoc(doc(db, 'bookings', booking.id), updatePayload);
+
+          // Create chat document when accepting
+          if (newStatus === 'accepted' && booking.userId) {
+            const chatDocId = [currentUser.uid, booking.userId].sort().join('_');
+            const chatDocRef = doc(db, 'chats', chatDocId);
+            await setDoc(chatDocRef, {
+              participants: [currentUser.uid, booking.userId],
+              participantNames: {
+                [currentUser.uid]: currentUser.displayName || 'Provider',
+                [booking.userId]: booking.userName || 'Client'
+              },
+              participantAvatars: {
+                [currentUser.uid]: 'https://randomuser.me/api/portraits/men/1.jpg',
+                [booking.userId]: 'https://randomuser.me/api/portraits/lego/1.jpg'
+              },
+              lastMessage: '',
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+          }
+
+          // SYNC: Clear all old unread notifications for this booking
+          const syncQuery = query(
+            collection(db, 'notifications'),
+            where('bookingId', '==', booking.id),
+            where('read', '==', false)
+          );
+          const syncSnap = await getDocs(syncQuery);
+          for (const d of syncSnap.docs) {
+            await updateDoc(doc(db, 'notifications', d.id), { read: true });
+          }
+
+          if (booking.userId) {
+            const proName = currentUser?.displayName || 'Le prestataire';
+            const msg = newStatus === 'accepted'
+              ? `${proName} a accepté votre demande de service.`
+              : newStatus === 'completed'
+              ? `Votre réservation avec ${proName} est terminée.`
+              : `${proName} a refusé votre demande de service.`;
+
+            await addDoc(collection(db, 'notifications'), {
+              targetUserId: booking.userId,
+              type: 'booking_response',
+              message: msg,
+              read: false,
+              bookingId: booking.id,
+              createdAt: new Date().toISOString(),
+            });
+
+            const notificationService = require('../src/services/notificationService').default;
+            await notificationService.sendVercelPush(db, booking.userId, 'Mise à jour de réservation', msg, { type: 'booking_response' });
+          }
+
+          // Show rating modal after marking completed
+          if (newStatus === 'completed' && !booking.clientRated) {
+            setRatingBooking(booking);
+            setClientRating(5);
+            setClientComment('');
+            setRatingModalVisible(true);
+            return;
+          }
+
+          showAlert({
+            type: newStatus === 'accepted' ? 'success' : (newStatus === 'completed' ? 'info' : 'error'),
+            title: newStatus === 'accepted'
+              ? t('Booking Accepted ✅ (-1 🪙)', 'Réservation acceptée ✅ (-1 🪙)', 'تم قبول الحجز ✅ (-1 🪙)')
+              : newStatus === 'completed'
+              ? t('Marked as Completed', 'Marqué comme terminé', 'تم التمييز كمكتمل')
+              : t('Booking Cancelled', 'Réservation annulée', 'تم إلغاء الحجز'),
+            message: newStatus === 'accepted'
+              ? t('1 coin has been deducted. Chat is now unlocked!', '1 coin a été déduit. Le chat est maintenant déverrouillé!', 'تم خصم عملة واحدة. تم فتح المحادثة!')
+              : t('The client has been notified.', 'Le client a été notifié.', 'تم إعلام العميل.'),
+            buttons: [{ text: 'OK' }]
+          });
+        } catch (err) {
+          showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
+        }
+      };
+
       if (newStatus === 'accepted') {
         const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
         const currentCoins = userSnap.exists() ? (userSnap.data().coins || 0) : 0;
+        
         if (currentCoins < 1) {
           showAlert({
             type: 'warning',
@@ -199,88 +312,24 @@ const ClientBookingsScreen = ({ navigation }) => {
           });
           return;
         }
-        // Deduct 1 coin
-        await updateDoc(doc(db, 'users', currentUser.uid), { coins: increment(-1) });
-      }
 
-      const updatePayload = { status: newStatus };
-      if (newStatus === 'accepted') {
-        updatePayload.chatUnlocked = true;
-      }
-      await updateDoc(doc(db, 'bookings', booking.id), updatePayload);
-
-      // Create chat document when accepting
-      if (newStatus === 'accepted' && booking.userId) {
-        const chatDocId = [currentUser.uid, booking.userId].sort().join('_');
-        const chatDocRef = doc(db, 'chats', chatDocId);
-        await setDoc(chatDocRef, {
-          participants: [currentUser.uid, booking.userId],
-          participantNames: {
-            [currentUser.uid]: currentUser.displayName || 'Provider',
-            [booking.userId]: booking.userName || 'Client'
-          },
-          participantAvatars: {
-            [currentUser.uid]: 'https://randomuser.me/api/portraits/men/1.jpg',
-            [booking.userId]: 'https://randomuser.me/api/portraits/lego/1.jpg'
-          },
-          lastMessage: '',
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-      }
-
-      // SYNC: Clear all old unread notifications for this booking
-      const syncQuery = query(
-        collection(db, 'notifications'),
-        where('bookingId', '==', booking.id),
-        where('read', '==', false)
-      );
-      const syncSnap = await getDocs(syncQuery);
-      for (const d of syncSnap.docs) {
-        await updateDoc(doc(db, 'notifications', d.id), { read: true });
-      }
-
-      if (booking.userId) {
-        const proName = currentUser?.displayName || 'Le prestataire';
-        const msg = newStatus === 'accepted'
-          ? `${proName} a accepté votre demande de service.`
-          : newStatus === 'completed'
-          ? `Votre réservation avec ${proName} est terminée.`
-          : `${proName} a refusé votre demande de service.`;
-
-        await addDoc(collection(db, 'notifications'), {
-          targetUserId: booking.userId,
-          type: 'booking_response',
-          message: msg,
-          read: false,
-          bookingId: booking.id,
-          createdAt: new Date().toISOString(),
+        showAlert({
+          type: 'info',
+          title: t('Deduct 1 Coin?', 'Déduire 1 Coin?', 'خصم 1 عملة؟'),
+          message: t(
+            '1 coin will be deducted from your balance to accept this booking. Proceed?',
+            '1 coin sera déduit de votre solde pour accepter cette réservation. Continuer?',
+            'سيتم خصم 1 عملة من رصيدك لقبول هذا الحجز. هل تريد المتابعة؟'
+          ),
+          buttons: [
+            { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
+            { text: t('Yes, Accept', 'Oui, Accepter', 'نعم، أوافق'), onPress: executeProAction }
+          ]
         });
-
-        const notificationService = require('../src/services/notificationService').default;
-        await notificationService.sendVercelPush(db, booking.userId, 'Mise à jour de réservation', msg, { type: 'booking_response' });
-      }
-
-      // Show rating modal after marking completed
-      if (newStatus === 'completed' && !booking.clientRated) {
-        setRatingBooking(booking);
-        setClientRating(5);
-        setClientComment('');
-        setRatingModalVisible(true);
         return;
+      } else {
+        await executeProAction();
       }
-
-      showAlert({
-        type: newStatus === 'accepted' ? 'success' : (newStatus === 'completed' ? 'info' : 'error'),
-        title: newStatus === 'accepted'
-          ? t('Booking Accepted ✅ (-1 🪙)', 'Réservation acceptée ✅ (-1 🪙)', 'تم قبول الحجز ✅ (-1 🪙)')
-          : newStatus === 'completed'
-          ? t('Marked as Completed', 'Marqué comme terminé', 'تم التمييز كمكتمل')
-          : t('Booking Cancelled', 'Réservation annulée', 'تم إلغاء الحجز'),
-        message: newStatus === 'accepted'
-          ? t('1 coin has been deducted. Chat is now unlocked!', '1 coin a été déduit. Le chat est maintenant déverrouillé!', 'تم خصم عملة واحدة. تم فتح المحادثة!')
-          : t('The client has been notified.', 'Le client a été notifié.', 'تم إعلام العميل.'),
-        buttons: [{ text: 'OK' }]
-      });
     } catch (err) {
       showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
     }
@@ -385,10 +434,6 @@ const ClientBookingsScreen = ({ navigation }) => {
           <Clock size={15} color="#64748b" style={{ marginLeft: 16 }} />
           <Text style={styles.detailText}>{booking.slot}</Text>
         </View>
-        <View style={styles.detailRow}>
-          <DollarSign size={15} color="#64748b" />
-          <Text style={[styles.detailText, { color: colors.textSecondary }]}>{booking.price} DT/h</Text>
-        </View>
         {booking.description ? (
           <Text style={styles.description} numberOfLines={2}>"{booking.description}"</Text>
         ) : null}
@@ -405,6 +450,13 @@ const ClientBookingsScreen = ({ navigation }) => {
             </TouchableOpacity>
           </View>
         )}
+
+        <TouchableOpacity style={styles.viewBtn} onPress={() => {
+              setSelectedBookingDetails(booking);
+              setDetailsModalVisible(true);
+        }}>
+            <Text style={styles.viewBtnText}>{t('View Details / Picture', 'Voir les détails / image', 'عرض التفاصيل / الصورة')}</Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -428,10 +480,6 @@ const ClientBookingsScreen = ({ navigation }) => {
           <Text style={styles.detailText}>{booking.date}</Text>
           <Clock size={15} color="#64748b" style={{ marginLeft: 16 }} />
           <Text style={styles.detailText}>{booking.slot}</Text>
-        </View>
-        <View style={styles.detailRow}>
-          <DollarSign size={15} color="#64748b" />
-          <Text style={styles.detailText}>{booking.price} DT/h</Text>
         </View>
         {booking.description ? (
           <Text style={styles.description} numberOfLines={2}>"{booking.description}"</Text>
@@ -505,6 +553,13 @@ const ClientBookingsScreen = ({ navigation }) => {
             </TouchableOpacity>
           </View>
         )}
+
+        <TouchableOpacity style={styles.viewBtn} onPress={() => {
+              setSelectedBookingDetails(booking);
+              setDetailsModalVisible(true);
+        }}>
+            <Text style={styles.viewBtnText}>{t('View Details / Picture', 'Voir les détails / image', 'عرض التفاصيل / الصورة')}</Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -580,7 +635,7 @@ const ClientBookingsScreen = ({ navigation }) => {
           <ActivityIndicator size="large" color="#3b82f6" />
         </View>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent} style={{ flex: 1 }} removeClippedSubviews={false} keyboardShouldPersistTaps="handled">
           {activeBookings.length === 0 ? (
             <View style={styles.emptyContainer}>
               {activeTab === 'client' ? (
@@ -616,14 +671,20 @@ const ClientBookingsScreen = ({ navigation }) => {
             <Text style={[styles.modalTitle, { color: colors.text }]}>{t('Reschedule Booking', 'Reporter la réservation', 'إعادة جدولة الحجز')}</Text>
 
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('Select New Date', 'Sélectionner une nouvelle date', 'اختر تاريخاً جديداً')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
-              {dates.map(item => {
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 20 }}
+              data={dates}
+              keyExtractor={(item) => item.id}
+              nestedScrollEnabled={true}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => {
                 const isUnavailable = unavailableDates.includes(item.id);
                 const isFull = fullDates.includes(item.id);
                 const isDisabled = isUnavailable || isFull;
                 return (
                   <TouchableOpacity
-                    key={item.id}
                     onPress={() => !isDisabled && setSelectedDate(item.id)}
                     disabled={isDisabled}
                     style={[
@@ -642,8 +703,8 @@ const ClientBookingsScreen = ({ navigation }) => {
                     )}
                   </TouchableOpacity>
                 );
-              })}
-            </ScrollView>
+              }}
+            />
 
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('Select New Time', 'Sélectionner une nouvelle heure', 'اختر وقتاً جديداً')}</Text>
             <View style={styles.timeGrid}>
@@ -717,6 +778,45 @@ const ClientBookingsScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+
+      {/* Booking Details Modal */}
+      <Modal visible={detailsModalVisible} animationType="slide">
+         <SafeAreaView style={{flex: 1, backgroundColor: colors.bg}}>
+            <View style={[styles.header, { backgroundColor: colors.card }]}>
+               <TouchableOpacity onPress={() => setDetailsModalVisible(false)} style={[styles.backBtn, { backgroundColor: colors.surface }]}>
+                  <ChevronLeft size={28} color={colors.text} />
+               </TouchableOpacity>
+               <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Booking Details', 'Détails de la réservation', 'تفاصيل الحجز')}</Text>
+               <View style={{width: 44}} />
+            </View>
+            <ScrollView contentContainerStyle={{padding: 20}}>
+                {selectedBookingDetails?.imageUri ? (
+                   <View style={{ width: '100%', height: 250, borderRadius: 16, marginBottom: 20, backgroundColor: colors.surface, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }}>
+                      <Image 
+                         source={{ uri: selectedBookingDetails.imageUri }} 
+                         style={{ width: '100%', height: '100%' }} 
+                         resizeMode="cover" 
+                      />
+                   </View>
+                ) : null}
+                <View style={[styles.inputCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <Text style={[styles.detailSectionTitle, { color: colors.text }]}>{t('Mission Description', 'Description de la mission', 'وصف المهمة')}</Text>
+                    <Text style={[styles.detailTextLarge, { color: colors.textSecondary }]}>
+                        {selectedBookingDetails?.description || t('No description provided.', 'Aucune description fournie.', 'لم يتم تقديم وصف.')}
+                    </Text>
+                </View>
+                <View style={[styles.inputCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <Text style={[styles.detailSectionTitle, { color: colors.text }]}>{t('Location Details', "Détails de l'emplacement", 'تفاصيل الموقع')}</Text>
+                    {selectedBookingDetails?.lat ? (
+                       <Text style={[styles.detailTextLarge, { color: colors.textSecondary }]}>{t('Provided', 'Fourni', 'مُقدم')} (Lat: {selectedBookingDetails.lat.toFixed(4)}, Lng: {selectedBookingDetails.lng.toFixed(4)})</Text>
+                    ) : (
+                       <Text style={[styles.detailTextLarge, { color: colors.textSecondary }]}>{t('No coordinate location provided.', 'Aucune coordonnée fournie.', 'لم يتم توفير موقع الإحداثيات.')}</Text>
+                    )}
+                </View>
+            </ScrollView>
+         </SafeAreaView>
+      </Modal>
+
     </SafeAreaView>
   );
 };
@@ -845,6 +945,15 @@ const styles = StyleSheet.create({
   modalBtnConfirm: { flex: 2, paddingVertical: 15, alignItems: 'center', backgroundColor: '#3b82f6', borderRadius: 14 },
   modalBtnConfirmText: { fontWeight: 'bold', color: '#fff' },
   ratingStars: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 10, backgroundColor: '#fffbeb', padding: 20, borderRadius: 16 },
+
+  // Added Details Styles
+  viewBtn: { alignSelf: 'flex-start', marginTop: 16, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: '#f1f5f9', borderRadius: 12 },
+  viewBtnText: { color: '#475569', fontWeight: 'bold', fontSize: 13 },
+  inputCard: { borderRadius: 16, padding: 18, marginBottom: 15, borderWidth: 1, backgroundColor: '#fff', borderColor: '#e2e8f0', elevation: 1 },
+  detailImage: { width: '100%', height: 250, borderRadius: 16, marginBottom: 20 },
+  detailSectionTitle: { fontWeight: '800', fontSize: 16, marginBottom: 10 },
+  detailTextLarge: { fontSize: 15, lineHeight: 24 },
+
 });
 
 export default ClientBookingsScreen;

@@ -42,29 +42,12 @@ const NotificationModal = ({ visible, onClose, notifications, onAction }) => {
                     <Text style={styles.notifMessage}>{notif.message}</Text>
                     <Text style={styles.notifTime}>{notif.createdAt ? new Date(notif.createdAt).toLocaleString() : ''}</Text>
                     
-                    {notif.type === 'booking_request' ? (
-                      <View style={styles.notifActions}>
-                        <TouchableOpacity 
-                          style={[styles.actionBtn, { backgroundColor: '#3b82f6' }]} 
-                          onPress={() => onAction(notif, 'accepted')}
-                        >
-                          <Text style={styles.actionBtnText}>Accept</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity 
-                          style={[styles.actionBtn, { backgroundColor: '#ef4444' }]} 
-                          onPress={() => onAction(notif, 'rejected')}
-                        >
-                          <Text style={styles.actionBtnText}>Reject</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ) : (
-                      <TouchableOpacity 
-                        style={[styles.actionBtn, { backgroundColor: '#f1f5f9', marginTop: 10 }]} 
-                        onPress={() => onAction(notif, 'read')}
-                      >
-                        <Text style={[styles.actionBtnText, { color: '#64748b' }]}>Mark as Read</Text>
-                      </TouchableOpacity>
-                    )}
+                    <TouchableOpacity 
+                      style={[styles.actionBtn, { backgroundColor: '#f1f5f9', marginTop: 10 }]} 
+                      onPress={() => onAction(notif, 'read')}
+                    >
+                      <Text style={[styles.actionBtnText, { color: '#64748b' }]}>Mark as Read</Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
               ))

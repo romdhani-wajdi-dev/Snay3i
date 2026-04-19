@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
-import { collection, addDoc, query, where, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, increment } from 'firebase/firestore';
+import { collection, addDoc, query, where, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, increment, getDocs } from 'firebase/firestore';
 import { ChevronLeft, Send, Lock } from 'lucide-react-native';
 import notificationService from '../src/services/notificationService';
 
@@ -13,6 +13,25 @@ const ChatScreen = ({ route, navigation }) => {
   const [loading, setLoading] = useState(true);
   const [chatUnlocked, setChatUnlocked] = useState(false);
   const [otherUserStatus, setOtherUserStatus] = useState({ online: false, lastSeen: null });
+
+  const handleAvatarPress = async () => {
+    try {
+      const q = query(collection(db, 'professionals'), where('userId', '==', otherUser.uid));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const proData = { id: snap.docs[0].id, ...snap.docs[0].data() };
+        navigation.navigate('ProfileDetail', { pro: proData });
+      } else {
+        Alert.alert(
+          'Profile',
+          'This user is a client and does not have a professional profile.',
+          [{ text: 'OK' }]
+        );
+      }
+    } catch (e) {
+      console.log('Error fetching user profile:', e);
+    }
+  };
 
   const currentUser = auth.currentUser;
   const flatListRef = useRef();
@@ -87,33 +106,37 @@ const ChatScreen = ({ route, navigation }) => {
       where('userId', '==', currentUser.uid)
     );
 
-    const unsub1 = onSnapshot(q1, (snap1) => {
-      let isUnlocked = false;
-      snap1.forEach(d => {
-        const data = d.data();
-        if (data.userId === otherUser.uid && data.chatUnlocked === true) {
-          isUnlocked = true;
+    const checkIsUnlocked = (data, otherUid, roleField) => {
+        if (data[roleField] === otherUid && data.status === 'accepted') {
+            if (!data.date || !data.slot) return true; // Fallback
+            const parts = data.slot.split(':');
+            const hours = parseInt(parts[0], 10) || 0;
+            const mins = parseInt(parts[1], 10) || 0;
+            const bookingDate = new Date(data.date);
+            bookingDate.setHours(hours, mins, 0, 0);
+            const diffHours = (new Date() - bookingDate) / (1000 * 60 * 60);
+            return diffHours <= 2;
         }
+        return false;
+    };
+
+    let unlocked1 = false;
+    let unlocked2 = false;
+
+    const unsub1 = onSnapshot(q1, (snap1) => {
+      unlocked1 = false;
+      snap1.forEach(d => {
+        if (checkIsUnlocked(d.data(), otherUser.uid, 'userId')) unlocked1 = true;
       });
-      if (isUnlocked) {
-        setChatUnlocked(true);
-      } else {
-        // Fallback to checking the other side
-        setChatUnlocked(false);
-      }
+      setChatUnlocked(unlocked1 || unlocked2);
     }, err => console.log('Chat check error Q1:', err.message));
 
     const unsub2 = onSnapshot(q2, (snap2) => {
-      let isUnlocked = false;
+      unlocked2 = false;
       snap2.forEach(d => {
-        const data = d.data();
-        if (data.proUserId === otherUser.uid && data.chatUnlocked === true) {
-          isUnlocked = true;
-        }
+        if (checkIsUnlocked(d.data(), otherUser.uid, 'proUserId')) unlocked2 = true;
       });
-      if (isUnlocked) {
-        setChatUnlocked(true);
-      }
+      setChatUnlocked(unlocked1 || unlocked2);
     }, err => console.log('Chat check error Q2:', err.message));
 
     return () => { unsub1(); unsub2(); };
@@ -229,7 +252,7 @@ const ChatScreen = ({ route, navigation }) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <ChevronLeft size={24} color="#1e293b" />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.navigate('ProfileDetail', { pro: { ...otherUser, userId: otherUser.uid } })}>
+        <TouchableOpacity onPress={handleAvatarPress}>
           <Image
             source={{ uri: otherUserStatus.avatar || otherUser.avatar || 'https://randomuser.me/api/portraits/men/1.jpg' }}
             style={styles.headerAvatar}
@@ -247,7 +270,8 @@ const ChatScreen = ({ route, navigation }) => {
 
       <KeyboardAvoidingView 
         style={{ flex: 1 }} 
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
         {/* Messages List */}
         <View style={{ flex: 1 }}>
@@ -294,7 +318,7 @@ const ChatScreen = ({ route, navigation }) => {
         ) : (
           <View style={styles.lockedContainer}>
             <Lock size={20} color="#94a3b8" />
-            <Text style={styles.lockedText}>Chat is locked until booking is accepted</Text>
+            <Text style={styles.lockedText}>Chat is currently locked</Text>
           </View>
         )}
       </KeyboardAvoidingView>

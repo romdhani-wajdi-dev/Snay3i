@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const AppContext = createContext();
@@ -76,13 +76,13 @@ export const AppProvider = ({ children }) => {
     await AsyncStorage.setItem('appLanguage', newLanguage);
   };
 
-  const t = (en, fr, ar) => {
+  const t = useCallback((en, fr, ar) => {
     if (language === 'fr') return fr || en;
     if (language === 'ar') return ar || en;
     return en;
-  };
+  }, [language]);
 
-  const colors = theme === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(() => theme === 'dark' ? DARK_THEME : LIGHT_THEME, [theme]);
 
   return (
     <AppContext.Provider value={{ theme, language, toggleTheme, changeLanguage, t, colors }}>

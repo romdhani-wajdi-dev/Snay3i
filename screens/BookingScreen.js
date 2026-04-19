@@ -244,7 +244,6 @@ const BookingScreen = ({ route, navigation }) => {
         slot: selectedSlot,
         description: description,
         imageUri: imageUri || null,
-        price: pro.price,
         status: 'pending',
         lat: pickedLocation ? pickedLocation.lat : null,
         lng: pickedLocation ? pickedLocation.lng : null,

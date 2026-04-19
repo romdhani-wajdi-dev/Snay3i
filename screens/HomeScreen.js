@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { ScrollView, FlatList } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, CheckCircle2, Star, X, Home, User, Briefcase } from 'lucide-react-native';
+import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, Check, Star, X, Home, User, Briefcase } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import { collection, onSnapshot, query, where, doc, updateDoc, addDoc } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
@@ -352,7 +352,7 @@ const HomeScreen = ({ navigation }) => {
                   <View style={styles.proInfo}>
                     <View style={styles.proNameRow}>
                       <Text style={[styles.proName, { color: colors.text }]}>{pro.name}</Text>
-                      {pro.ratingCount >= 50 && <CheckCircle2 size={16} color="#3b82f6" />}
+                      {pro.ratingCount >= 50 && <Check size={16} color="#3b82f6" />}
                     </View>
                     <Text style={[styles.proJob, { color: colors.textMuted }]}>{pro.job}</Text>
                     {(pro.city || pro.location) ? (

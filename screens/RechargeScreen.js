@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronLeft, Coins, Upload, CheckCircle2, XCircle, Clock, CreditCard } from 'lucide-react-native';
+import { ChevronLeft, Coins, Upload, Check, X, Clock, CreditCard } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, where, onSnapshot, doc, orderBy } from 'firebase/firestore';
 import { useCustomAlert } from '../src/components/CustomAlert';
@@ -136,8 +136,8 @@ const RechargeScreen = ({ navigation }) => {
 
   const getStatusStyle = (status) => {
     switch (status) {
-      case 'approved': return { bg: '#dcfce7', text: '#15803d', icon: CheckCircle2, label: t('Approved', 'Approuvé', 'موافق عليه') };
-      case 'rejected': return { bg: '#fee2e2', text: '#991b1b', icon: XCircle, label: t('Rejected', 'Refusé', 'مرفوض') };
+      case 'approved': return { bg: '#dcfce7', text: '#15803d', icon: Check, label: t('Approved', 'Approuvé', 'موافق عليه') };
+      case 'rejected': return { bg: '#fee2e2', text: '#991b1b', icon: X, label: t('Rejected', 'Refusé', 'مرفوض') };
       default: return { bg: '#fef3c7', text: '#92400e', icon: Clock, label: t('Pending', 'En attente', 'قيد الانتظار') };
     }
   };

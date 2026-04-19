@@ -100,7 +100,8 @@ const ProfileScreen = ({ navigation, route }) => {
     email: '',
     region: '',
     city: '',
-    favorites: []
+    favorites: [],
+    clientRating: 'New'
   });
   const [showRegionPicker, setShowRegionPicker] = useState(false);
   const [showCityPicker, setShowCityPicker] = useState(false);
@@ -164,7 +165,8 @@ const ProfileScreen = ({ navigation, route }) => {
             email: data.email || currentUser.email || '',
             region: data.region || '',
             city: data.city || '',
-            favorites: data.favorites || []
+            favorites: data.favorites || [],
+            clientRating: data.clientRating || 'New'
           };
           setUserData(info);
           setCoinBalance(data.coins || 0);
@@ -498,8 +500,40 @@ const ProfileScreen = ({ navigation, route }) => {
           onPress: async () => {
             try {
               setLoading(true);
+
+              // Auto-cancel associated pending and accepted bookings
+              const bookingsQ = query(collection(db, 'bookings'), where('proId', '==', serviceId));
+              const bookingsSnap = await getDocs(bookingsQ);
+              const cancelPromises = [];
+
+              bookingsSnap.forEach(bDoc => {
+                const bData = bDoc.data();
+                if (bData.status === 'pending' || bData.status === 'accepted') {
+                  // Cancel the booking
+                  cancelPromises.push(updateDoc(doc(db, 'bookings', bDoc.id), { status: 'cancelled_by_pro' }));
+                  
+                  // Notify client
+                  if (bData.userId) {
+                    cancelPromises.push(addDoc(collection(db, 'notifications'), {
+                      targetUserId: bData.userId,
+                      type: 'booking_response',
+                      message: `Votre réservation a été annulée car le service a été supprimé par le prestataire.`,
+                      read: false,
+                      createdAt: new Date().toISOString(),
+                      bookingId: bDoc.id
+                    }));
+                  }
+                }
+              });
+
+              if (cancelPromises.length > 0) {
+                await Promise.all(cancelPromises);
+              }
+
+              // Delete the service itself
               await deleteDoc(doc(db, 'professionals', serviceId));
-              showAlert({ type: 'success', title: t('Deleted', 'Supprimé', 'تم الحذف'), message: t('Your service has been successfully removed.', 'Votre service a été supprimé avec succès.', 'تم حذف خدمتك بنجاح.'), buttons: [{ text: 'OK' }] });
+              
+              showAlert({ type: 'success', title: t('Deleted', 'Supprimé', 'تم الحذف'), message: t('Your service has been successfully removed and pending bookings cancelled.', 'Votre service a été supprimé et les réservations en attente annulées.', 'تم حذف خدمتك بنجاح وإلغاء الحجوزات المعلقة.'), buttons: [{ text: 'OK' }] });
             } catch (error) {
               showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: t('Could not delete service: ', 'Impossible de supprimer le service: ', 'تعذر حذف الخدمة: ') + error.message, buttons: [{ text: 'OK' }] });
             } finally {
@@ -648,6 +682,12 @@ const ProfileScreen = ({ navigation, route }) => {
           </TouchableOpacity>
           <Text style={[styles.userName, { color: colors.text }]}>{userName}</Text>
           <Text style={[styles.userEmail, { color: colors.textSecondary }]}>{userEmail}</Text>
+          
+          {userData?.clientRating !== 'New' && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8, backgroundColor: '#fef3c7', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
+                  <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#d97706' }}>⭐ {userData.clientRating} {t('Client Rating', 'Note Client', 'تقييم العميل')}</Text>
+              </View>
+          )}
 
           {/* Quick Stats Dashboard */}
           <View style={[styles.statsContainer, { backgroundColor: colors.surface }]}>
