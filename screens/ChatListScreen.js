@@ -149,7 +149,7 @@ const ChatListScreen = ({ navigation }) => {
         />
       )}
 
-      <BottomTabs navigation={navigation} activeTab="Chat" unreadCount={totalUnread} />
+
     </SafeAreaView>
   );
 };

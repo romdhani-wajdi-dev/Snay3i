@@ -62,6 +62,7 @@ import { auth, db, storage } from '../src/config/firebase';
 import { signOut, updateProfile } from 'firebase/auth';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs, increment } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import notificationService from '../src/services/notificationService';
 const ProfileScreen = ({ navigation, route }) => {
   const { language, changeLanguage, theme, toggleTheme, t, colors } = useContext(AppContext);
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -227,15 +228,18 @@ const ProfileScreen = ({ navigation, route }) => {
     }
     const fetchFavs = async () => {
       try {
-        const snap = await getDocs(collection(db, 'professionals'));
-        const allPros = snap.docs.map(d => ({id: d.id, ...d.data()}));
-        setFavoritePros(allPros.filter(p => initialUserData.favorites.includes(p.id)));
+        // Only fetch the specific favorited pro documents — no full collection scan
+        const favoriteIds = initialUserData.favorites.slice(0, 10); // Firestore 'in' limit is 10
+        const { getDocs: gd, query: q2, collection: col2, where: wh } = await import('firebase/firestore');
+        const snap = await gd(q2(col2(db, 'professionals'), wh('__name__', 'in', favoriteIds)));
+        setFavoritePros(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       } catch (err) {
         console.error("Failed to load favorites", err);
       }
     };
     fetchFavs();
   }, [initialUserData?.favorites]);
+
 
   // Real-time unread message count for badge
   useEffect(() => {
@@ -291,7 +295,7 @@ const ProfileScreen = ({ navigation, route }) => {
 
   const handlePickServiceImages = async () => {
     try {
-      const { launchImageLibrary } = require('react-native-image-picker');
+    const { launchImageLibrary } = require('react-native-image-picker');
       const result = await launchImageLibrary({
         mediaType: 'photo',
         quality: 0.6,
@@ -565,7 +569,7 @@ const ProfileScreen = ({ navigation, route }) => {
         });
 
         // Trigger Push Notification
-        await require('../src/services/notificationService').default.sendVercelPush(
+        await notificationService.sendVercelPush(
           db,
           notif.bookingData.userId,
           'Mise à jour de réservation',
@@ -1209,7 +1213,7 @@ const ProfileScreen = ({ navigation, route }) => {
       </Modal>
 
       {AlertComponent}
-      <BottomTabs navigation={navigation} activeTab="Profile" unreadCount={totalUnread} />
+
 
       {/* Fullscreen Image Viewer */}
       <Modal visible={!!fullscreenImage} transparent animationType="fade" onRequestClose={() => setFullscreenImage(null)}>

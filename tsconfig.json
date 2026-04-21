@@ -1,10 +1,6 @@
 {
   "extends": "./node_modules/@react-native/typescript-config/tsconfig.json",
-  "compilerOptions": {
-    "types": [
-      "jest"
-    ]
-  },
+  "compilerOptions": {},
   "include": [
     "**/*.ts",
     "**/*.tsx"

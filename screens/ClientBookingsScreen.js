@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useContext } from 'react';
+import React, { useState, useEffect, useMemo, useContext, useCallback } from 'react';
+import { InteractionManager } from 'react-native';
 import {
   View,
   Text,
@@ -30,6 +31,7 @@ import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDoc, g
 import { db, auth } from '../src/config/firebase';
 import { useCustomAlert } from '../src/components/CustomAlert';
 import { AppContext } from '../src/context/AppContext';
+import notificationService from '../src/services/notificationService';
 
 // ─── Shared helpers ─────────────────────────────────────────
 const STATUS_MAP = {
@@ -44,6 +46,120 @@ const STATUS_MAP = {
 
 const getStatus = (status) =>
   STATUS_MAP[status] || { label: status?.replace(/_/g, ' ') || 'Unknown', bg: '#f1f5f9', text: '#64748b' };
+
+// ─── Subcomponents ────────────────────────────────────────────
+const ClientBookingCard = React.memo(({ booking, colors, t, confirmCancel, openReschedule, onViewDetails }) => {
+  const statusInfo = getStatus(booking.status);
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle}>{booking.proName || 'Professional'}</Text>
+          <Text style={styles.cardSubtitle}>{booking.serviceTitle || t('Service', 'Service', 'خدمة')}</Text>
+        </View>
+        <View style={[styles.statusBadge, { backgroundColor: statusInfo.bg }]}>
+          <Text style={[styles.statusText, { color: statusInfo.text }]}>{statusInfo.label}</Text>
+        </View>
+      </View>
+      <View style={styles.detailRow}>
+        <Calendar size={14} color="#64748b" />
+        <Text style={styles.detailText}>{booking.date || 'TBD'} • {booking.slot || 'TBD'}</Text>
+      </View>
+      <View style={styles.detailRow}>
+        <DollarSign size={14} color="#64748b" />
+        <Text style={styles.detailText}>{booking.price ? `${booking.price} DT` : t('Consultation', 'Consultation', 'استشارة')}</Text>
+      </View>
+      <TouchableOpacity 
+        style={styles.viewBtn} 
+        onPress={() => onViewDetails(booking)}
+      >
+        <Text style={styles.viewBtnText}>{t('View Details', 'Voir les détails', 'عرض التفاصيل')}</Text>
+      </TouchableOpacity>
+      {booking.status === 'pending' && (
+        <View style={styles.actionsRow}>
+          <TouchableOpacity style={[styles.actionBtn, styles.cancelBtn]} onPress={() => confirmCancel(booking)}>
+            <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel', 'Annuler', 'إلغاء')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.actionBtn, styles.rescheduleBtn]} onPress={() => openReschedule(booking)}>
+            <RefreshCw size={14} color="#3b82f6" />
+            <Text style={[styles.actionBtnText, { color: '#3b82f6' }]}>{t('Reschedule', 'Reporter', 'إعادة جدولة')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+});
+
+const ProBookingCard = React.memo(({ booking, colors, t, handleProAction, showAlert, setRatingBooking, setClientRating, setRatingModalVisible, onViewDetails }) => {
+  const statusInfo = getStatus(booking.status);
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle}>{booking.userName || 'Client'}</Text>
+          <Text style={styles.cardSubtitle}>{booking.serviceTitle || t('Service request', 'Demande de service', 'طلب خدمة')}</Text>
+        </View>
+        <View style={[styles.statusBadge, { backgroundColor: statusInfo.bg }]}>
+          <Text style={[styles.statusText, { color: statusInfo.text }]}>{statusInfo.label}</Text>
+        </View>
+      </View>
+      <View style={styles.detailRow}>
+        <Calendar size={14} color="#64748b" />
+        <Text style={styles.detailText}>{booking.date || 'TBD'} • {booking.slot || 'TBD'}</Text>
+      </View>
+      <View style={styles.detailRow}>
+        <DollarSign size={14} color="#64748b" />
+        <Text style={styles.detailText}>{booking.price ? `${booking.price} DT` : t('Price not set', 'Prix non défini', 'السعر غير محدد')}</Text>
+      </View>
+      <TouchableOpacity 
+        style={styles.viewBtn} 
+        onPress={() => onViewDetails(booking)}
+      >
+        <Text style={styles.viewBtnText}>{t('View Details', 'Voir les détails', 'عرض التفاصيل')}</Text>
+      </TouchableOpacity>
+      
+      {/* Action Buttons for Pros */}
+      {booking.status === 'pending' && (
+        <View style={styles.actionsRow}>
+          <TouchableOpacity style={[styles.actionBtn, styles.cancelBtn]} onPress={() => handleProAction(booking, 'rejected')}>
+            <XCircle size={14} color="#ef4444" />
+            <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Reject', 'Refuser', 'رفض')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' }]} onPress={() => handleProAction(booking, 'accepted')}>
+            <CheckCircle2 size={14} color="#15803d" />
+            <Text style={[styles.actionBtnText, { color: '#15803d' }]}>{t('Accept', 'Accepter', 'قبول')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {booking.status === 'accepted' && (
+        <View style={styles.actionsRow}>
+          <TouchableOpacity 
+            style={[styles.actionBtn, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]} 
+            onPress={() => handleProAction(booking, 'completed')}
+          >
+            <CheckCircle2 size={14} color="#1d4ed8" />
+            <Text style={[styles.actionBtnText, { color: '#1d4ed8' }]}>{t('Mark Completed', 'Marquer terminé', 'تحديد كمكتمل')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {booking.status === 'completed' && !booking.clientRated && (
+         <View style={styles.actionsRow}>
+          <TouchableOpacity 
+            style={[styles.actionBtn, { backgroundColor: '#fef3c7', borderColor: '#fde68a' }]} 
+            onPress={() => {
+              setRatingBooking(booking);
+              setClientRating(5);
+              setRatingModalVisible(true);
+            }}
+          >
+            <Star size={14} color="#d97706" />
+            <Text style={[styles.actionBtnText, { color: '#d97706' }]}>{t('Rate Client', 'Évaluer Client', 'تقييم العميل')}</Text>
+          </TouchableOpacity>
+         </View>
+      )}
+    </View>
+  );
+});
 
 // ─── Main Screen ────────────────────────────────────────────
 const ClientBookingsScreen = ({ navigation }) => {
@@ -90,56 +206,65 @@ const ClientBookingsScreen = ({ navigation }) => {
   const [selectedDate, setSelectedDate] = useState(dates[0].id);
   const [selectedSlot, setSelectedSlot] = useState(availableHours[0]);
 
-  // ── Firestore listeners ──────────────────────────────────
+  // ── Firestore listeners (deferred so they don't block nav animation) ────
   useEffect(() => {
     const user = auth.currentUser;
     if (!user) { setLoading(false); return; }
 
-    let loaded = 0;
-    const maybeFinish = () => { if (++loaded >= 2) setLoading(false); };
+    let unsub1, unsub2, unsubCoins;
 
-    // Bookings where I am the CLIENT
-    const q1 = query(collection(db, 'bookings'), where('userId', '==', user.uid));
-    const unsub1 = onSnapshot(q1, (snap) => {
-      const b = [];
-      snap.forEach(d => b.push({ id: d.id, ...d.data() }));
-      b.sort((a, bx) => {
-        const getMs = (dateVal) => {
-           if (!dateVal) return 0;
-           if (typeof dateVal === 'string') return new Date(dateVal).getTime();
-           if (dateVal.toDate) return dateVal.toDate().getTime();
-           return new Date(dateVal).getTime();
-        };
-        return getMs(bx.createdAt) - getMs(a.createdAt);
+    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+      let loaded = 0;
+      const maybeFinish = () => { if (++loaded >= 2) setLoading(false); };
+
+      // Bookings where I am the CLIENT
+      const q1 = query(collection(db, 'bookings'), where('userId', '==', user.uid));
+      unsub1 = onSnapshot(q1, (snap) => {
+        const b = [];
+        snap.forEach(d => b.push({ id: d.id, ...d.data() }));
+        b.sort((a, bx) => {
+          const getMs = (dateVal) => {
+             if (!dateVal) return 0;
+             if (typeof dateVal === 'string') return new Date(dateVal).getTime();
+             if (dateVal.toDate) return dateVal.toDate().getTime();
+             return new Date(dateVal).getTime();
+          };
+          return getMs(bx.createdAt) - getMs(a.createdAt);
+        });
+        setClientBookings(b);
+        maybeFinish();
       });
-      setClientBookings(b);
-      maybeFinish();
-    });
 
-    // Bookings where I am the PROFESSIONAL
-    const q2 = query(collection(db, 'bookings'), where('proUserId', '==', user.uid));
-    const unsub2 = onSnapshot(q2, (snap) => {
-      const b = [];
-      snap.forEach(d => b.push({ id: d.id, ...d.data() }));
-      b.sort((a, bx) => {
-        const getMs = (dateVal) => {
-           if (!dateVal) return 0;
-           if (typeof dateVal === 'string') return new Date(dateVal).getTime();
-           if (dateVal.toDate) return dateVal.toDate().getTime();
-           return new Date(dateVal).getTime();
-        };
-        return getMs(bx.createdAt) - getMs(a.createdAt);
+      // Bookings where I am the PROFESSIONAL
+      const q2 = query(collection(db, 'bookings'), where('proUserId', '==', user.uid));
+      unsub2 = onSnapshot(q2, (snap) => {
+        const b = [];
+        snap.forEach(d => b.push({ id: d.id, ...d.data() }));
+        b.sort((a, bx) => {
+          const getMs = (dateVal) => {
+             if (!dateVal) return 0;
+             if (typeof dateVal === 'string') return new Date(dateVal).getTime();
+             if (dateVal.toDate) return dateVal.toDate().getTime();
+             return new Date(dateVal).getTime();
+          };
+          return getMs(bx.createdAt) - getMs(a.createdAt);
+        });
+        setProBookings(b);
+        maybeFinish();
       });
-      setProBookings(b);
-      maybeFinish();
+
+      // Listen to coin balance
+      unsubCoins = onSnapshot(doc(db, 'users', user.uid), (snap) => {
+        if (snap.exists()) setCoinBalance(snap.data().coins || 0);
+      });
     });
 
-    // Listen to coin balance
-    const unsubCoins = onSnapshot(doc(db, 'users', user.uid), (snap) => {
-      if (snap.exists()) setCoinBalance(snap.data().coins || 0);
-    });
-
-    return () => { unsub1(); unsub2(); unsubCoins(); };
+    return () => {
+      interactionPromise.cancel();
+      if (unsub1) unsub1();
+      if (unsub2) unsub2();
+      if (unsubCoins) unsubCoins();
+    };
   }, []);
 
   // ── Actions ──────────────────────────────────────────────
@@ -180,7 +305,6 @@ const ClientBookingsScreen = ({ navigation }) => {
           createdAt: new Date().toISOString(),
         });
 
-        const notificationService = require('../src/services/notificationService').default;
         await notificationService.sendVercelPush(db, booking.proUserId, 'Mise à jour de réservation', msg, { type: 'booking_update' });
       }
 
@@ -262,7 +386,6 @@ const ClientBookingsScreen = ({ navigation }) => {
               createdAt: new Date().toISOString(),
             });
 
-            const notificationService = require('../src/services/notificationService').default;
             await notificationService.sendVercelPush(db, booking.userId, 'Mise à jour de réservation', msg, { type: 'booking_response' });
           }
 
@@ -339,14 +462,15 @@ const ClientBookingsScreen = ({ navigation }) => {
     if (!ratingBooking) return;
     setRatingSubmitting(true);
     try {
-      // Update client's rating in users collection
+      const currentUser = auth.currentUser;
+      // 1. Update client's rolling rating in users collection
       const clientRef = doc(db, 'users', ratingBooking.userId);
       await updateDoc(clientRef, {
         clientRatingTotal: increment(clientRating),
         clientRatingCount: increment(1),
       });
 
-      // Calculate and update the average
+      // 2. Calculate and update the average
       const clientSnap = await getDoc(clientRef);
       if (clientSnap.exists()) {
         const data = clientSnap.data();
@@ -359,11 +483,24 @@ const ClientBookingsScreen = ({ navigation }) => {
         }
       }
 
-      // Mark booking as rated and store the comment
-      await updateDoc(doc(db, 'bookings', ratingBooking.id), { 
+      // 3. Mark booking as rated and store the comment
+      await updateDoc(doc(db, 'bookings', ratingBooking.id), {
         clientRated: true,
         clientRating: clientRating,
-        clientComment: clientComment 
+        clientComment: clientComment
+      });
+
+      // 4. ✅ Write a PUBLIC review to clientReviews collection
+      //    so it shows on the client's profile for everyone to see
+      await addDoc(collection(db, 'clientReviews'), {
+        clientUserId: ratingBooking.userId,
+        clientName: ratingBooking.userName || 'Client',
+        providerUserId: currentUser.uid,
+        providerName: currentUser.displayName || 'Provider',
+        rating: clientRating,
+        comment: clientComment || '',
+        bookingId: ratingBooking.id,
+        createdAt: new Date().toISOString(),
       });
 
       setRatingModalVisible(false);
@@ -411,160 +548,7 @@ const ClientBookingsScreen = ({ navigation }) => {
     });
   };
 
-  // ─── Sub-components ──────────────────────────────────────
-
-  const ClientBookingCard = ({ booking }) => {
-    const s = getStatus(booking.status);
-    const isPast = ['completed', 'cancelled_by_pro', 'cancelled_by_client', 'rejected'].includes(booking.status);
-    return (
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>{booking.proName || t('Service Provider', 'Prestataire', 'مقدم الخدمة')}</Text>
-            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{booking.job || booking.proJob || ''}</Text>
-          </View>
-          <View style={[styles.statusBadge, { backgroundColor: s.bg }]}>
-            <Text style={[styles.statusText, { color: s.text }]}>{s.label}</Text>
-          </View>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Calendar size={15} color="#64748b" />
-          <Text style={styles.detailText}>{booking.date}</Text>
-          <Clock size={15} color="#64748b" style={{ marginLeft: 16 }} />
-          <Text style={styles.detailText}>{booking.slot}</Text>
-        </View>
-        {booking.description ? (
-          <Text style={styles.description} numberOfLines={2}>"{booking.description}"</Text>
-        ) : null}
-
-        {!isPast && (
-          <View style={styles.actionsRow}>
-            <TouchableOpacity style={[styles.actionBtn, styles.cancelBtn]} onPress={() => confirmCancel(booking)}>
-              <XCircle size={16} color="#ef4444" />
-              <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel', 'Annuler', 'إلغاء')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.actionBtn, styles.rescheduleBtn]} onPress={() => openReschedule(booking)}>
-              <RefreshCw size={16} color="#3b82f6" />
-              <Text style={[styles.actionBtnText, { color: '#3b82f6' }]}>{t('Reschedule', 'Reporter', 'إعادة جدولة')}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <TouchableOpacity style={styles.viewBtn} onPress={() => {
-              setSelectedBookingDetails(booking);
-              setDetailsModalVisible(true);
-        }}>
-            <Text style={styles.viewBtnText}>{t('View Details / Picture', 'Voir les détails / image', 'عرض التفاصيل / الصورة')}</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  };
-
-  const ProBookingCard = ({ booking }) => {
-    const s = getStatus(booking.status);
-    return (
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>{booking.userName || t('Client', 'Client', 'العميل')}</Text>
-            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{t('Booked', 'Réservé', 'محجوز')}: {booking.proName || t('Your Service', 'Votre service', 'خدمتك')}</Text>
-          </View>
-          <View style={[styles.statusBadge, { backgroundColor: s.bg }]}>
-            <Text style={[styles.statusText, { color: s.text }]}>{s.label}</Text>
-          </View>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Calendar size={15} color="#64748b" />
-          <Text style={styles.detailText}>{booking.date}</Text>
-          <Clock size={15} color="#64748b" style={{ marginLeft: 16 }} />
-          <Text style={styles.detailText}>{booking.slot}</Text>
-        </View>
-        {booking.description ? (
-          <Text style={styles.description} numberOfLines={2}>"{booking.description}"</Text>
-        ) : null}
-
-        {/* Pro can Accept / Reject / Complete */}
-        {booking.status === 'pending' && (
-          <View style={styles.actionsRow}>
-              <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' }]}
-                onPress={() => handleProAction(booking, 'accepted')}
-              >
-                <Coins size={16} color="#15803d" />
-                <Text style={[styles.actionBtnText, { color: '#15803d' }]}>{t('Accept (-1🪙)', 'Accepter (-1🪙)', 'قبول (-1🪙)')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: '#fee2e2', borderColor: '#fecaca' }]}
-                onPress={() =>
-                  showAlert({
-                    type: 'error',
-                    title: t('Reject Booking?', 'Refuser la réservation?', 'رفض الحجز؟'),
-                    message: t('Are you sure you want to reject this booking?', 'Êtes-vous sûr de vouloir refuser cette réservation?', 'هل أنت متأكد من رفض هذا الحجز؟'),
-                    buttons: [
-                      { text: t('No', 'Non', 'لا'), style: 'cancel' },
-                      { text: t('Yes, Reject', 'Oui, Refuser', 'نعم، رفض'), style: 'destructive', onPress: () => handleProAction(booking, 'rejected') },
-                    ]
-                  })
-                }
-              >
-                <XCircle size={16} color="#ef4444" />
-                <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Reject', 'Refuser', 'رفض')}</Text>
-              </TouchableOpacity>
-            </View>
-        )}
-        {booking.status === 'accepted' && (
-          <View style={styles.actionsRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, { flex: 1, backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}
-              onPress={() => handleProAction(booking, 'completed')}
-            >
-              <CheckCircle2 size={16} color="#2563eb" />
-              <Text style={[styles.actionBtnText, { color: '#2563eb' }]}>{t('Mark Completed', 'Marquer terminé', 'تمييز كمكتمل')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: '#fef2f2', borderColor: '#fee2e2' }]}
-              onPress={() =>
-                showAlert({
-                  type: 'warning',
-                  title: t('Cancel Booking', 'Annuler la réservation', 'إلغاء الحجز'),
-                  message: t('Cancel and notify the client?', 'Annuler et notifier le client?', 'إلغاء وإعلام العميل؟'),
-                  buttons: [
-                    { text: t('No', 'Non', 'لا'), style: 'cancel' },
-                    { text: t('Yes', 'Oui', 'نعم'), style: 'destructive', onPress: () => handleProAction(booking, 'cancelled_by_pro') },
-                  ]
-                })
-              }
-            >
-              <AlertCircle size={16} color="#ef4444" />
-              <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel', 'Annuler', 'إلغاء')}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-        {booking.status === 'completed' && !booking.clientRated && (
-          <View style={styles.actionsRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, { flex: 1, backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}
-              onPress={() => { setRatingBooking(booking); setClientRating(5); setRatingModalVisible(true); }}
-            >
-              <Star size={16} color="#f59e0b" />
-              <Text style={[styles.actionBtnText, { color: '#f59e0b' }]}>{t('Rate Client', 'Évaluer le client', 'تقييم العميل')}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <TouchableOpacity style={styles.viewBtn} onPress={() => {
-              setSelectedBookingDetails(booking);
-              setDetailsModalVisible(true);
-        }}>
-            <Text style={styles.viewBtnText}>{t('View Details / Picture', 'Voir les détails / image', 'عرض التفاصيل / الصورة')}</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  };
-
-  // ─── Render ──────────────────────────────────────────────
+// ─── Main Screen ──────────────────────────────────────────────
   const activeBookings = activeTab === 'client' ? clientBookings : proBookings;
 
   return (
@@ -655,8 +639,27 @@ const ClientBookingsScreen = ({ navigation }) => {
           ) : (
             activeBookings.map(booking =>
               activeTab === 'client'
-                ? <ClientBookingCard key={booking.id} booking={booking} />
-                : <ProBookingCard key={booking.id} booking={booking} />
+                ? <ClientBookingCard
+                    key={booking.id}
+                    booking={booking}
+                    colors={colors}
+                    t={t}
+                    confirmCancel={confirmCancel}
+                    openReschedule={openReschedule}
+                    onViewDetails={(b) => { setSelectedBookingDetails(b); setDetailsModalVisible(true); }}
+                  />
+                : <ProBookingCard
+                    key={booking.id}
+                    booking={booking}
+                    colors={colors}
+                    t={t}
+                    handleProAction={handleProAction}
+                    showAlert={showAlert}
+                    setRatingBooking={setRatingBooking}
+                    setClientRating={setClientRating}
+                    setRatingModalVisible={setRatingModalVisible}
+                    onViewDetails={(b) => { setSelectedBookingDetails(b); setDetailsModalVisible(true); }}
+                  />
             )
           )}
           <View style={{ height: 30 }} />

@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { User, Mail, Lock, ArrowRight, Github, Chrome, Phone, Eye, EyeOff, MapPin, ChevronDown, Home } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, sendEmailVerification } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDocs, collection, query, where } from 'firebase/firestore';
 import REGIONS from '../src/data/regions';
 import { useCustomAlert } from '../src/components/CustomAlert';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -89,7 +89,25 @@ const AuthScreen = ({ navigation }) => {
     setLoading(true);
     try {
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        // Check if user is blacklisted (permanently banned)
+        const blSnap = await getDocs(query(collection(db, 'blacklist'), where('email', '==', email.toLowerCase().trim())));
+        if (!blSnap.empty) {
+          const { signOut } = await import('firebase/auth');
+          await signOut(auth);
+          showAlert({
+            type: 'error',
+            title: t_('Account Banned', 'Compte banni', 'الحساب محظور'),
+            message: t_(
+              'Your account has been permanently banned. Contact support if you believe this is a mistake.',
+              'Votre compte a été banni définitivement. Contactez le support si vous pensez que c\'est une erreur.',
+              'تم حظر حسابك نهائياً. تواصل مع الدعم إذا كنت تعتقد أن هذا خطأ.'
+            ),
+            buttons: [{ text: 'OK' }]
+          });
+          setLoading(false);
+          return;
+        }
         // Navigation handled globally in App.tsx
       } else {
         if (!fullName || !phoneNumber) {

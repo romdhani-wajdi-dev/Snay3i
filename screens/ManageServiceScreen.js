@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { InteractionManager } from 'react-native';
 import {
   View,
   Text,
@@ -34,6 +35,8 @@ import {
   MessageSquare,
   ChevronRight,
   Bell,
+  Wrench,
+  ClipboardList,
 } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
 import {
@@ -131,88 +134,60 @@ const ManageServiceScreen = ({ navigation }) => {
       return;
     }
 
-    const timeoutId = setTimeout(() => {
-      setLoading(false);
-      console.warn("ManageService: Data fetch timed out.");
-    }, 10000);
-
-    const bookingsQuery = query(
-      collection(db, 'bookings'),
-      where('proUserId', '==', user.uid)
-    );
-
-    const servicesQuery = query(
-      collection(db, 'professionals'),
-      where('userId', '==', user.uid)
-    );
-
-    const unsubscribeBookings = onSnapshot(bookingsQuery, (snapshot) => {
-      console.log(`ManageService: Received ${snapshot.size} bookings.`);
-      const items = [];
-      snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
-      setBookings(items);
-      setLoading(false);
-      setRefreshing(false);
-    }, (error) => {
-      console.error("ManageService: Bookings snapshot error:", error);
-      if (error.code === 'permission-denied') {
-        showAlert({ type: 'error', title: t("Permission Error", "Erreur de permission", "خطأ في الإذن"), message: t("Could not load bookings. Check your Firestore Rules.", "Impossible de charger les réservations. Vérifiez vos règles Firestore.", "تعذر تحميل الحجوزات. تحقق من قواعد Firestore الخاصة بك."), buttons: [{ text: 'OK' }] });
-      }
-      setLoading(false);
-      setRefreshing(false);
-    });
-
-    const unsubscribeServices = onSnapshot(servicesQuery, (snapshot) => {
-      console.log(`ManageService: Received ${snapshot.size} services.`);
-      const items = [];
-      snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
-      setMyServices(items);
-      setLoading(false);
-    }, (error) => {
-      console.error("ManageService: Services snapshot error:", error);
-      if (error.code === 'permission-denied') {
-        showAlert({ type: 'error', title: t("Permission Error", "Erreur de permission", "خطأ في الإذن"), message: t("Could not load your services. Check your Firestore Rules.", "Impossible de charger vos services. Vérifiez vos règles Firestore.", "تعذر تحميل خدماتك. تحقق من قواعد Firestore الخاصة بك."), buttons: [{ text: 'OK' }] });
-      }
-      setLoading(false);
-    });
-
-    // Fade in animation
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 600,
-      useNativeDriver: true,
-    }).start();
-
-    // Unread notification listener
-    const notifQuery = query(
-      collection(db, 'notifications'),
-      where('targetUserId', '==', user.uid),
-      where('read', '==', false)
-    );
-    const unsubscribeNotifs = onSnapshot(notifQuery, (snapshot) => {
-      const notifs = [];
-      snapshot.forEach((doc) => {
-        notifs.push({ id: doc.id, ...doc.data() });
+    let unsub1, unsub2, unsub3, unsub4;
+    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+      const bookingsQuery = query(
+        collection(db, 'bookings'),
+        where('proUserId', '==', user.uid)
+      );
+      const servicesQuery = query(
+        collection(db, 'professionals'),
+        where('userId', '==', user.uid)
+      );
+      unsub1 = onSnapshot(bookingsQuery, (snapshot) => {
+        const items = [];
+        snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
+        setBookings(items);
+        setLoading(false);
+        setRefreshing(false);
+      }, (error) => {
+        if (error.code === 'permission-denied') {
+          showAlert({ type: 'error', title: t('Permission Error', 'Erreur de permission', 'خطأ في الإذن'), message: t('Could not load bookings.', 'Impossible de charger les réservations.', 'تعذر تحميل الحجوزات.'), buttons: [{ text: 'OK' }] });
+        }
+        setLoading(false); setRefreshing(false);
       });
-      setNotifications(notifs);
+      unsub2 = onSnapshot(servicesQuery, (snapshot) => {
+        const items = [];
+        snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
+        setMyServices(items);
+        setLoading(false);
+      }, (error) => {
+        if (error.code === 'permission-denied') {
+          showAlert({ type: 'error', title: t('Permission Error', 'Erreur de permission', 'خطأ في الإذن'), message: t('Could not load your services.', 'Impossible de charger vos services.', 'تعذر تحميل خدماتك.'), buttons: [{ text: 'OK' }] });
+        }
+        setLoading(false);
+      });
+      Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+      const notifQuery = query(collection(db, 'notifications'), where('targetUserId', '==', user.uid), where('read', '==', false));
+      unsub3 = onSnapshot(notifQuery, (snapshot) => {
+        const notifs = [];
+        snapshot.forEach((doc) => notifs.push({ id: doc.id, ...doc.data() }));
+        setNotifications(notifs);
+      });
+      unsub4 = onSnapshot(doc(db, 'users', user.uid), (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          setUnavailableDates(data.unavailableDates || []);
+          setFullDates(data.fullDates || []);
+        }
+      });
     });
-
-    // Current user listener for unavailable dates
-    const userDocRef = doc(db, 'users', user.uid);
-    const unsubscribeUser = onSnapshot(userDocRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        setUnavailableDates(data.unavailableDates || []);
-        setFullDates(data.fullDates || []);
-      }
-    });
-
     return () => {
-      clearTimeout(timeoutId);
-      unsubscribeBookings();
-      unsubscribeServices();
-      unsubscribeNotifs();
-      unsubscribeUser();
+      interactionPromise.cancel();
+      if (unsub1) unsub1();
+      if (unsub2) unsub2();
+      if (unsub3) unsub3();
+      if (unsub4) unsub4();
     };
   }, [user]);
 
@@ -320,7 +295,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
           showAlert({
             type: isCancel ? 'warning' : (newStatus === 'accepted' ? 'success' : 'error'),
-            title: isCancel ? t('Cancelled', 'Annulé', 'تم الإلغاء') : (newStatus === 'accepted' ? t('✅ Accepted (-1 🪙)', '✅ Accepté (-1 🪙)', '✅ تم القبول (-1 🪙)') : t('❌ Rejected', '❌ Refusé', '❌ تم الرفض')),
+            title: isCancel ? t('Cancelled', 'Annulé', 'تم الإلغاء') : (newStatus === 'accepted' ? t('Accepted', 'Accepté', 'تم القبول (-1 عملة)') : t('Rejected', 'Refusé', 'تم الرفض')),
             message: t(`Booking ${isCancel ? 'cancelled' : newStatus}. Client has been notified.`, `Réservation ${isCancel ? 'annulée' : newStatus}. Le client a été notifié.`, `تم ${isCancel ? 'إلغاء' : (newStatus === 'accepted' ? 'قبول' : 'رفض')} الحجز. تم إعلام العميل.`),
             buttons: [{ text: 'OK' }]
           });
@@ -336,7 +311,7 @@ const ManageServiceScreen = ({ navigation }) => {
         if (currentCoins < 1) {
           showAlert({
             type: 'warning',
-            title: t('Insufficient Coins 🪙', 'Coins insuffisants 🪙', 'عملات غير كافية 🪙'),
+            title: t('Insufficient Coins', 'Coins insuffisants', 'عملات غير كافية'),
             message: t(
               'You need at least 1 coin to accept a booking. Please recharge your balance.',
               'Vous avez besoin d\'au moins 1 coin pour accepter une réservation. Veuillez recharger votre solde.',
@@ -494,7 +469,7 @@ const ManageServiceScreen = ({ navigation }) => {
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
               <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Dashboard', 'Tableau de bord', 'لوحة القيادة')}</Text>
-              <Text style={[styles.headerGreeting, { color: colors.textSecondary }]}>{t('Welcome back', 'Bon retour', 'أهلاً بعودتك')}, {userName.split(' ')[0]}! 👋</Text>
+              <Text style={[styles.headerGreeting, { color: colors.textSecondary }]}>{t('Welcome back', 'Bon retour', 'أهلاً بعودتك')}, {userName.split(' ')[0]}</Text>
             </View>
             <TouchableOpacity style={styles.headerNotifBtn} onPress={() => setNotifModalVisible(true)}>
               <Bell size={24} color="#2563eb" />
@@ -539,7 +514,10 @@ const ManageServiceScreen = ({ navigation }) => {
         {/* ═══════ TODAY'S BOOKINGS ═══════ */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>📋 {t("Today's Reservations", "Réservations du jour", "حجوزات اليوم")}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <ClipboardList size={18} color="#475569" />
+              <Text style={styles.sectionTitle}>{t("Today's Reservations", "Réservations du jour", "حجوزات اليوم")}</Text>
+            </View>
             <View style={styles.countBadge}>
               <Text style={styles.countBadgeText}>{todayBookings.length}</Text>
             </View>
@@ -639,7 +617,10 @@ const ManageServiceScreen = ({ navigation }) => {
 
         {/* ═══════ CALENDAR DATE PICKER ═══════ */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📅 {t('Browse by Date', 'Parcourir par Date', 'تصفح حسب التاريخ')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+            <Calendar size={18} color="#475569" />
+            <Text style={styles.sectionTitle}>{t('Browse by Date', 'Parcourir par Date', 'تصفح حسب التاريخ')}</Text>
+          </View>
 
           <FlatList
             horizontal
@@ -743,7 +724,10 @@ const ManageServiceScreen = ({ navigation }) => {
 
         {/* ═══════ SERVICES SUMMARY ═══════ */}
         <View style={[styles.section, { marginBottom: 40 }]}>
-          <Text style={styles.sectionTitle}>🛠️ {t('Your Services', 'Vos services', 'خدماتك')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+            <Wrench size={18} color="#475569" />
+            <Text style={styles.sectionTitle}>{t('Your Services', 'Vos services', 'خدماتك')}</Text>
+          </View>
           {myServices.length === 0 ? (
             <View style={styles.emptyStateSmall}>
               <Briefcase size={32} color="#cbd5e1" />
@@ -780,7 +764,7 @@ const ManageServiceScreen = ({ navigation }) => {
 
       </Animated.ScrollView>
 
-      <BottomTabs navigation={navigation} activeTab="Manage" unreadCount={totalUnread} />
+
 
       <NotificationModal 
         visible={notifModalVisible} 

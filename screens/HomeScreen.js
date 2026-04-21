@@ -1,38 +1,76 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Animated, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withRepeat,
+  withSequence,
+  withSpring,
+  Easing,
+} from 'react-native-reanimated';
 import { ScrollView, FlatList } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search, MapPin, Bell, Wrench, Cpu, Leaf, Sparkles, Check, Star, X, Home, User, Briefcase } from 'lucide-react-native';
+import { Search, MapPin, Bell, Wrench, Zap, Hammer, Wind, Leaf, Cpu, Scissors, Paintbrush2, Package, BookOpen, Sparkles, Check, Star, X, Home, User, Briefcase } from 'lucide-react-native';
 import { auth, db } from '../src/config/firebase';
-import { collection, onSnapshot, query, where, doc, updateDoc, addDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, doc, updateDoc, addDoc, limit } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
 import NetInfo from '@react-native-community/netinfo';
 import BottomTabs from '../src/components/BottomTabs';
 import { AppContext } from '../src/context/AppContext';
 import { useContext } from 'react';
+import notificationService from '../src/services/notificationService';
 
 
 const CATEGORIES = [
-  { label: 'All', value: 'All', emoji: '✨' },
-  { label: 'Plumbing', value: 'Plumbing', emoji: '🔧' },
-  { label: 'Electrical', value: 'Electrical', emoji: '⚡' },
-  { label: 'Handyman', value: 'Handyman', emoji: '🔨' },
-  { label: 'Cleaning', value: 'Cleaning', emoji: '🧹' },
-  { label: 'Gardening', value: 'Gardening', emoji: '🌿' },
-  { label: 'IT Support', value: 'IT Support', emoji: '💻' },
-  { label: 'Carpentry', value: 'Carpentry', emoji: '🪚' },
-  { label: 'Painting', value: 'Painting', emoji: '🎨' },
-  { label: 'Moving', value: 'Moving', emoji: '📦' },
-  { label: 'Tutoring', value: 'Tutoring', emoji: '📚' },
+  { label: 'All', value: 'All' },
+  { label: 'Plumbing', value: 'Plumbing' },
+  { label: 'Electrical', value: 'Electrical' },
+  { label: 'Handyman', value: 'Handyman' },
+  { label: 'Cleaning', value: 'Cleaning' },
+  { label: 'Gardening', value: 'Gardening' },
+  { label: 'IT Support', value: 'IT Support' },
+  { label: 'Carpentry', value: 'Carpentry' },
+  { label: 'Painting', value: 'Painting' },
+  { label: 'Moving', value: 'Moving' },
+  { label: 'Tutoring', value: 'Tutoring' },
 ];
 
+const getCategoryIcon = (value, active) => {
+  const color = active ? '#fff' : '#475569';
+  const size = 16;
+  switch (value) {
+    case 'All':        return <Sparkles size={size} color={color} />;
+    case 'Plumbing':   return <Wrench size={size} color={color} />;
+    case 'Electrical': return <Zap size={size} color={color} />;
+    case 'Handyman':   return <Hammer size={size} color={color} />;
+    case 'Cleaning':   return <Wind size={size} color={color} />;
+    case 'Gardening':  return <Leaf size={size} color={color} />;
+    case 'IT Support': return <Cpu size={size} color={color} />;
+    case 'Carpentry':  return <Scissors size={size} color={color} />;
+    case 'Painting':   return <Paintbrush2 size={size} color={color} />;
+    case 'Moving':     return <Package size={size} color={color} />;
+    case 'Tutoring':   return <BookOpen size={size} color={color} />;
+    default:           return <Sparkles size={size} color={color} />;
+  }
+};
+
+// AnimatedTouchable — fully UI-thread press animation via Reanimated
 const AnimatedTouchable = ({ children, style, onPress }) => {
-  const animatedValue = useRef(new Animated.Value(1)).current;
-  const onPressIn = () => Animated.spring(animatedValue, { toValue: 0.95, useNativeDriver: true }).start();
-  const onPressOut = () => Animated.spring(animatedValue, { toValue: 1, friction: 3, useNativeDriver: true }).start();
+  const scale = useSharedValue(1);
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
   return (
-    <Animated.View style={[{ transform: [{ scale: animatedValue }] }, style]}>
-      <TouchableOpacity activeOpacity={1} onPressIn={onPressIn} onPressOut={onPressOut} onPress={onPress}>{children}</TouchableOpacity>
+    <Animated.View style={[animStyle, style]}>
+      <TouchableOpacity
+        activeOpacity={1}
+        onPressIn={() => { scale.value = withSpring(0.95, { damping: 15, stiffness: 300 }); }}
+        onPressOut={() => { scale.value = withSpring(1, { damping: 10, stiffness: 200 }); }}
+        onPress={onPress}
+      >
+        {children}
+      </TouchableOpacity>
     </Animated.View>
   );
 };
@@ -50,9 +88,36 @@ const HomeScreen = ({ navigation }) => {
   const [totalUnread, setTotalUnread] = useState(0);
   const [userRegion, setUserRegion] = useState('');
 
-  // Background Animation values
-  const floatAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  // Reanimated shared values — run entirely on UI thread
+  const floatAnim = useSharedValue(0);
+  const pulseAnim = useSharedValue(1);
+
+  // Start background animations once on mount
+  const floatStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: floatAnim.value }],
+  }));
+  const pulseStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulseAnim.value }],
+  }));
+
+  useEffect(() => {
+    floatAnim.value = withRepeat(
+      withSequence(
+        withTiming(20, { duration: 3000, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0,  { duration: 3000, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1, // infinite
+      false
+    );
+    pulseAnim.value = withRepeat(
+      withSequence(
+        withTiming(1.1, { duration: 4000, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1,   { duration: 4000, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+  }, []);
 
   useEffect(() => {
     const unsubscribeNet = NetInfo.addEventListener(state => {
@@ -61,48 +126,16 @@ const HomeScreen = ({ navigation }) => {
     return () => unsubscribeNet();
   }, []);
 
-  useEffect(() => {
-    // Floating animation for circle 1
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatAnim, {
-          toValue: 20,
-          duration: 3000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(floatAnim, {
-          toValue: 0,
-          duration: 3000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
 
-    // Pulse animation for circle 2
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.1,
-          duration: 4000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 4000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  }, []);
 
   useEffect(() => {
-    // Real-time listener for all professionals
-    const unsubscribe = onSnapshot(collection(db, 'professionals'), (querySnapshot) => {
+    // Real-time listener for professionals (limited to 30 to prevent overloading)
+    const prosQuery = query(collection(db, 'professionals'), limit(30));
+    const unsubscribe = onSnapshot(prosQuery, (querySnapshot) => {
       const fetchedPros = [];
       querySnapshot.forEach((doc) => {
         fetchedPros.push({ id: doc.id, ...doc.data() });
       });
-      console.log('Fetched Pros from Firebase:', fetchedPros);
       setPros(fetchedPros);
       setLoading(false);
       setRefreshing(false);
@@ -191,7 +224,7 @@ const HomeScreen = ({ navigation }) => {
         });
         
         // Trigger Push Notification
-        await require('../src/services/notificationService').default.sendVercelPush(
+        await notificationService.sendVercelPush(
           db,
           notif.bookingData.userId,
           'Mise à jour de réservation',
@@ -207,7 +240,7 @@ const HomeScreen = ({ navigation }) => {
         where('bookingId', '==', notif.bookingId),
         where('read', '==', false)
       );
-      const { getDocs } = require('firebase/firestore');
+      const { getDocs } = await import('firebase/firestore');
       const syncSnap = await getDocs(syncQuery);
       for (const d of syncSnap.docs) {
         await updateDoc(doc(db, 'notifications', d.id), { read: true });
@@ -268,8 +301,8 @@ const HomeScreen = ({ navigation }) => {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Animated.View style={[styles.circleDecorator1, { transform: [{ translateY: floatAnim }] }]} />
-      <Animated.View style={[styles.circleDecorator2, { transform: [{ scale: pulseAnim }] }]} />
+      <Animated.View style={[styles.circleDecorator1, floatStyle]} />
+      <Animated.View style={[styles.circleDecorator2, pulseStyle]} />
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity 
@@ -329,7 +362,7 @@ const HomeScreen = ({ navigation }) => {
                 ]}
                 onPress={() => setSelectedCategory(cat.value)}
               >
-                <Text style={styles.categoryEmoji}>{cat.emoji}</Text>
+                {getCategoryIcon(cat.value, selectedCategory === cat.value)}
                 <Text style={[
                   styles.categoryLabel,
                   selectedCategory === cat.value && styles.categoryLabelActive
@@ -345,29 +378,38 @@ const HomeScreen = ({ navigation }) => {
           {loading ? (
             <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 20 }} />
           ) : filteredPros.length > 0 ? (
-            filteredPros.map((pro, index) => (
-              <AnimatedTouchable key={pro.id || index} style={styles.proCardWrapper} onPress={() => navigation.navigate('ProfileDetail', { pro })}>
-                <View style={[styles.proCard, { backgroundColor: colors.card }]}>
-                  <Image source={{ uri: pro.image || "https://randomuser.me/api/portraits/lego/1.jpg" }} style={styles.proImage} />
-                  <View style={styles.proInfo}>
-                    <View style={styles.proNameRow}>
-                      <Text style={[styles.proName, { color: colors.text }]}>{pro.name}</Text>
-                      {pro.ratingCount >= 50 && <Check size={16} color="#3b82f6" />}
-                    </View>
-                    <Text style={[styles.proJob, { color: colors.textMuted }]}>{pro.job}</Text>
-                    {(pro.city || pro.location) ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
-                        <MapPin size={12} color="#94a3b8" />
-                        <Text style={{ fontSize: 12, color: '#94a3b8', marginLeft: 3 }}>{pro.city || pro.location}</Text>
+            <FlatList
+              data={filteredPros}
+              keyExtractor={(item, index) => item.id || String(index)}
+              scrollEnabled={false}
+              removeClippedSubviews={true}
+              initialNumToRender={8}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+              renderItem={({ item: pro }) => (
+                <AnimatedTouchable style={styles.proCardWrapper} onPress={() => navigation.navigate('ProfileDetail', { pro })}>
+                  <View style={[styles.proCard, { backgroundColor: colors.card }]}>
+                    <Image source={{ uri: pro.image || "https://randomuser.me/api/portraits/lego/1.jpg" }} style={styles.proImage} />
+                    <View style={styles.proInfo}>
+                      <View style={styles.proNameRow}>
+                        <Text style={[styles.proName, { color: colors.text }]}>{pro.name}</Text>
+                        {pro.ratingCount >= 50 && <Check size={16} color="#3b82f6" />}
                       </View>
-                    ) : null}
+                      <Text style={[styles.proJob, { color: colors.textMuted }]}>{pro.job}</Text>
+                      {(pro.city || pro.location) ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
+                          <MapPin size={12} color="#94a3b8" />
+                          <Text style={{ fontSize: 12, color: '#94a3b8', marginLeft: 3 }}>{pro.city || pro.location}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <View style={styles.proRatingColumn}>
+                      <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating || t("New", "Nouv", "جديد")}</Text></View>
+                    </View>
                   </View>
-                  <View style={styles.proRatingColumn}>
-                    <View style={styles.ratingRow}><Star size={14} color="#D97706" fill="#D97706" /><Text style={styles.ratingText}>{pro.rating || t("New", "Nouv", "جديد")}</Text></View>
-                  </View>
-                </View>
-              </AnimatedTouchable>
-            ))
+                </AnimatedTouchable>
+              )}
+            />
           ) : (
             <View style={styles.emptyContainer}>
               <Sparkles size={48} color="#94a3b8" style={{ marginBottom: 15, opacity: 0.5 }} />
@@ -384,7 +426,7 @@ const HomeScreen = ({ navigation }) => {
         </ScrollView>
       </SafeAreaView>
 
-      <BottomTabs navigation={navigation} activeTab="Home" unreadCount={totalUnread} />
+
       <NotificationModal 
         visible={notifModalVisible} 
         onClose={() => setNotifModalVisible(false)} 
@@ -429,7 +471,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 100,
     marginRight: 10,
@@ -440,6 +482,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 2,
+    gap: 6,
   },
   categoryPillActive: {
     backgroundColor: '#2563eb',
@@ -448,7 +491,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 4,
   },
-  categoryEmoji: { fontSize: 18, marginRight: 8 },
   categoryLabel: { fontSize: 14, fontWeight: '600', color: '#475569' },
   categoryLabelActive: { color: '#fff' },
   proCardWrapper: { marginBottom: 15 },

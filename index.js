@@ -14,34 +14,40 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
 import messaging from '@react-native-firebase/messaging';
 
 messaging().setBackgroundMessageHandler(async remoteMessage => {
-  console.log('Background message received:', remoteMessage);
-  
-  const data = remoteMessage.data || {};
-  const title = data.title || 'Snay3i';
-  const body = data.body || 'New notification';
-  
-  // Ensure channel exists (it might not if app was killed)
-  await notifee.createChannel({
-    id: 'default',
-    name: 'Default Channel',
-    importance: AndroidImportance.HIGH,
-    sound: 'default',
-  });
-  
-  await notifee.displayNotification({
-    title,
-    body,
-    android: {
-      channelId: 'default',
+  console.log('Background message received:', JSON.stringify(remoteMessage.data));
+
+  try {
+    const data = remoteMessage.data || {};
+    // Data-only messages carry title/body inside `data` field
+    const title = data.title || remoteMessage.notification?.title || 'Snay3i';
+    const body = data.body || remoteMessage.notification?.body || 'New notification';
+
+    // Always ensure channel exists (must be recreated if app was killed by OS)
+    await notifee.createChannel({
+      id: 'default',
+      name: 'Default Channel',
       importance: AndroidImportance.HIGH,
       sound: 'default',
-      pressAction: {
-        id: 'default',
+    });
+
+    await notifee.displayNotification({
+      title,
+      body,
+      android: {
+        channelId: 'default',
+        importance: AndroidImportance.HIGH,
+        sound: 'default',
+        pressAction: {
+          id: 'default',
+        },
+        smallIcon: 'ic_launcher',
       },
-      smallIcon: 'ic_launcher',
-    },
-    data,
-  });
+      data,
+    });
+    console.log('Background notification displayed:', title);
+  } catch (err) {
+    console.error('Error displaying background notification:', err);
+  }
 });
 
 AppRegistry.registerComponent(appName, () => App);

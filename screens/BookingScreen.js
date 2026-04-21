@@ -270,7 +270,7 @@ const BookingScreen = ({ route, navigation }) => {
 
       showAlert({
         type: 'success',
-        title: t('Booking Confirmed! 🎉', 'Réservation confirmée! 🎉', 'تم تأكيد الحجز! 🎉'),
+        title: t('Booking Confirmed!', 'Reservation confirmee!', 'تم تأكيد الحجز!'),
         message: t(
           `Your booking with ${pro.name || 'the professional'} on ${selectedDate} at ${selectedSlot} has been sent successfully!`,
           `Votre réservation avec ${pro.name || 'le professionnel'} le ${selectedDate} à ${selectedSlot} a été envoyée avec succès!`,

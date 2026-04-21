@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, FlatList, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions, InteractionManager } from 'react-native';
-import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart, Lock } from 'lucide-react-native';
+import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart, Lock, User, AlertCircle } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
@@ -36,6 +36,16 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
   // Chat unlock checking
   const [chatUnlocked, setChatUnlocked] = useState(false);
+
+  // Client reviews (how they behave as a client)
+  const [clientReviews, setClientReviews] = useState([]);
+  const [loadingClientReviews, setLoadingClientReviews] = useState(true);
+
+  // New state for rating a client directly from profile
+  const [clientReviewModalVisible, setClientReviewModalVisible] = useState(false);
+  const [clientRatingInput, setClientRatingInput] = useState(5);
+  const [clientCommentInput, setClientCommentInput] = useState('');
+  const [clientSubmitting, setClientSubmitting] = useState(false);
 
   // Defer all Firestore listeners until navigation animation completes
   useEffect(() => {
@@ -81,7 +91,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         });
       }
 
-      // 4. Reviews listener
+      // 4. Reviews listener – service reviews
       const proIdentifier = pro.id || pro.name || 'unknown';
       const revQ = query(collection(db, 'reviews'), where('professionalId', '==', proIdentifier));
       unsubReviews = onSnapshot(revQ, (snapshot) => {
@@ -114,6 +124,23 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         console.log("Error fetching reviews:", error);
         setLoadingReviews(false);
       });
+
+      // 5. Client trustworthiness reviews (written by providers about this user as a CLIENT)
+      if (pro.userId) {
+        const clientRevQ = query(
+          collection(db, 'clientReviews'),
+          where('clientUserId', '==', pro.userId)
+        );
+        onSnapshot(clientRevQ, (snapshot) => {
+          const list = [];
+          snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+          setClientReviews(list);
+          setLoadingClientReviews(false);
+        }, () => setLoadingClientReviews(false));
+      } else {
+        setLoadingClientReviews(false);
+      }
     });
 
     return () => {
@@ -209,6 +236,61 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSubmitClientReviewDirect = async () => {
+    if (!clientCommentInput.trim()) {
+      showAlert({ type: 'warning', title: t('Missing Comment', 'Commentaire manquant', 'تعليق مفقود'), message: t('Please write a comment.', 'Veuillez écrire un commentaire.', 'يرجى كتابة تعليق.'), buttons: [{ text: 'OK' }] });
+      return;
+    }
+    setClientSubmitting(true);
+    try {
+      const currentUser = auth.currentUser;
+      const proProviderName = currentUser?.displayName || 'Provider';
+
+      // 1. Add to clientReviews collection
+      await addDoc(collection(db, 'clientReviews'), {
+        clientUserId: pro.userId,
+        clientName: pro.name || 'Client',
+        providerUserId: currentUser.uid,
+        providerName: proProviderName,
+        rating: clientRatingInput,
+        comment: clientCommentInput.trim(),
+        createdAt: new Date().toISOString()
+      });
+
+      // 2. Fetch all this client's reviews to compute avg safely
+      const revQ = query(collection(db, 'clientReviews'), where('clientUserId', '==', pro.userId));
+      const snap = await getDocs(revQ);
+      let total = 0;
+      let count = 0;
+      snap.forEach(d => { total += d.data().rating; count++; });
+      const newAvg = count > 0 ? (total / count).toFixed(1) : clientRatingInput;
+
+      // 3. Sync to Users collection
+      try {
+        const clientRef = doc(db, 'users', pro.userId);
+        await updateDoc(clientRef, {
+           clientRatingTotal: total,
+           clientRatingCount: count,
+           clientRating: parseFloat(newAvg)
+        });
+      } catch (err) {
+        // Fallback or ignore if permissions are strict
+        console.log('User update error:', err);
+      }
+
+      showAlert({
+        type: 'success',
+        title: t('Thank You! ⭐', 'Merci! ⭐', 'شكراً لك! ⭐'),
+        message: t('Your review has been submitted successfully.', 'Votre avis a été soumis avec succès.', 'تم إرسال تقييمك بنجاح.'),
+        buttons: [{ text: 'OK', onPress: () => { setClientReviewModalVisible(false); setClientCommentInput(''); setClientRatingInput(5); } }]
+      });
+    } catch (error) {
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
+    } finally {
+      setClientSubmitting(false);
     }
   };
 
@@ -350,10 +432,28 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         <View style={styles.infoCenter}>
           <Text style={styles.name}>{pro.name}</Text>
           <Text style={styles.job}>{pro.job || pro.category || 'Service Provider'}</Text>
-          <View style={styles.ratingRow}>
-            <Star size={18} color="#D97706" fill="#D97706" />
-            <Text style={styles.ratingText}>{averageRating > 0 ? averageRating : "New"}</Text>
-            <Text style={styles.reviewCount}>({reviews.length} reviews)</Text>
+          
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15, marginTop: 10, justifyContent: 'center' }}>
+            {/* Provider Rating */}
+            {!pro.isClientOnly && (
+              <View style={styles.ratingRow}>
+                <Star size={18} color="#D97706" fill="#D97706" />
+                <Text style={styles.ratingText}>{averageRating > 0 ? averageRating : "New"}</Text>
+                <Text style={styles.reviewCount}>({reviews.length} {t('Jobs', 'Missions', 'مهام')})</Text>
+              </View>
+            )}
+
+            {/* Client Trust Rating */}
+            {(clientReviews.length > 0 || pro.isClientOnly) && (
+              <View style={[styles.ratingRow, { backgroundColor: '#fef3c7', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 }]}>
+                <User size={14} color="#d97706" />
+                <Star size={14} color="#D97706" fill="#D97706" style={{ marginLeft: 4 }} />
+                <Text style={[styles.ratingText, { fontSize: 14, color: '#d97706', marginLeft: 4 }]}>
+                  {clientReviews.length > 0 ? (clientReviews.reduce((a, b) => a + (b.rating || 0), 0) / clientReviews.length).toFixed(1) : "New"}
+                </Text>
+                <Text style={[styles.reviewCount, { color: '#92400e', marginLeft: 4 }]}>({clientReviews.length} {t('Client', 'Client', 'كعميل')})</Text>
+              </View>
+            )}
           </View>
         </View>
 
@@ -460,6 +560,83 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           )}
         </View>
 
+        {/* Client Trustworthiness Section */}
+        {(clientReviews.length > 0 || !loadingClientReviews) && (
+          <View style={[styles.section, { marginTop: 30 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <User size={20} color={colors.text} />
+                <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 0 }]}>
+                  {t('As a Client', 'En tant que client', 'كعميل')} ({clientReviews.length})
+                </Text>
+                {clientReviews.length > 0 && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8, backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
+                    <Star size={14} color="#d97706" fill="#d97706" />
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#d97706', marginLeft: 4 }}>
+                      {(clientReviews.reduce((a, b) => a + (b.rating || 0), 0) / clientReviews.length).toFixed(1)}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              {!isOwner && (
+                <TouchableOpacity onPress={() => setClientReviewModalVisible(true)} style={styles.writeReviewBtn}>
+                  <Text style={styles.writeReviewText}>{t('Rate Client', 'Évaluer', 'تقييم')}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <Text style={{ fontSize: 12, color: '#94a3b8', marginBottom: 14 }}>
+              {t('Reviews from providers about this user\'s reliability as a client.',
+                'Avis des prestataires sur la fiabilité de cet utilisateur en tant que client.',
+                'تقييمات من مقدمي الخدمات حول موثوقية هذا المستخدم كعميل.')}
+            </Text>
+            {loadingClientReviews ? (
+              <ActivityIndicator color="#f59e0b" style={{ marginTop: 10 }} />
+            ) : clientReviews.length > 0 ? (
+              clientReviews.map((rev) => (
+                <View key={rev.id} style={styles.clientReviewCard}>
+                  <View style={styles.reviewHeader}>
+                    <View style={[styles.reviewerAvatar, { backgroundColor: '#fef3c7' }]}>
+                      <Text style={[styles.reviewerInitial, { color: '#d97706' }]}>
+                        {rev.providerName ? rev.providerName.charAt(0).toUpperCase() : 'P'}
+                      </Text>
+                    </View>
+                    <View style={{ marginLeft: 12, flex: 1 }}>
+                      <Text style={styles.reviewerName}>{rev.providerName}</Text>
+                      <Text style={{ fontSize: 11, color: '#94a3b8' }}>
+                        {t('Provider', 'Prestataire', 'مقدم خدمة')}
+                      </Text>
+                      {renderStars(rev.rating)}
+                    </View>
+                    <View style={[styles.clientRatingBadge, {
+                      backgroundColor: rev.rating >= 4 ? '#dcfce7' : rev.rating >= 3 ? '#fef3c7' : '#fee2e2',
+                      flexDirection: 'row', alignItems: 'center', gap: 4
+                    }]}>
+                      {rev.rating >= 4 ? <ShieldCheck size={12} color="#15803d" /> : rev.rating >= 3 ? <AlertCircle size={12} color="#92400e" /> : <X size={12} color="#991b1b" />}
+                      <Text style={[styles.clientRatingBadgeText, {
+                        color: rev.rating >= 4 ? '#15803d' : rev.rating >= 3 ? '#92400e' : '#991b1b'
+                      }]}>
+                        {rev.rating >= 4 ? t('Trustworthy', 'De confiance', 'موثوق') :
+                         rev.rating >= 3 ? t('Average', 'Moyen', 'متوسط') :
+                         t('Unreliable', 'Peu fiable', 'غير موثوق')}
+                      </Text>
+                    </View>
+                  </View>
+                  {rev.comment ? (
+                    <Text style={styles.reviewComment}>"{rev.comment}"</Text>
+                  ) : null}
+                  <Text style={styles.reviewDate}>{new Date(rev.createdAt).toLocaleDateString()}</Text>
+                </View>
+              ))
+            ) : (
+              <View style={styles.emptyReviews}>
+                <Text style={{ color: '#94a3b8', fontSize: 14 }}>
+                  {t('No client reviews yet.', 'Pas encore d\'avis client.', 'لا توجد تقييمات كعميل بعد.')}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
         <View style={{ height: 120 }} />
       </ScrollView>
 
@@ -527,6 +704,41 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           {fullscreenImage && (
             <Image source={{ uri: fullscreenImage }} style={{ width: '95%', height: '75%', borderRadius: 16 }} resizeMode="contain" />
           )}
+        </View>
+      </Modal>
+      {/* Write Client Review Modal */}
+      <Modal visible={clientReviewModalVisible} transparent animationType="slide" onRequestClose={() => setClientReviewModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t('Rate Client:', 'Évaluer le client:', 'تقييم العميل:')} {pro.name}</Text>
+              <TouchableOpacity onPress={() => setClientReviewModalVisible(false)}>
+                <X size={24} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.starSelection}>
+              <Text style={{ fontSize: 16, color: '#475569', marginBottom: 15 }}>{t('Tap to rate:', 'Appuyez pour évaluer:', 'اضغط للتقييم:')}</Text>
+              {renderStars(clientRatingInput, 32, true)}
+            </View>
+
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#1e293b', marginTop: 20, marginBottom: 8 }}>{t('Your Comment', 'Votre commentaire', 'تعليقك')}</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="What was your experience like?"
+              multiline
+              textAlignVertical="top"
+              value={clientCommentInput}
+              onChangeText={(text) => {
+                 // Sync internal state to avoid uncontrolled issues
+                 setClientCommentInput(text);
+              }}
+            />
+
+            <TouchableOpacity style={styles.submitReviewBtn} onPress={handleSubmitClientReviewDirect} disabled={clientSubmitting}>
+              {clientSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitReviewText}>{t('Submit Review', 'Soumettre l\'avis', 'إرسال التقييم')}</Text>}
+            </TouchableOpacity>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -629,7 +841,28 @@ const styles = StyleSheet.create({
     marginRight: 15
   },
   bookBtn: { backgroundColor: '#3b82f6', paddingHorizontal: 25, paddingVertical: 18, borderRadius: 25, elevation: 5, flex: 1, alignItems: 'center' },
-  bookText: { color: '#fff', fontWeight: 'bold', fontSize: 15 }
+  bookText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
+
+  // Client review card styles
+  clientReviewCard: {
+    backgroundColor: '#fffbeb',
+    padding: 16,
+    borderRadius: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    elevation: 1,
+  },
+  clientRatingBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    alignSelf: 'flex-start',
+  },
+  clientRatingBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
 });
 
 export default ProfileDetailScreen;

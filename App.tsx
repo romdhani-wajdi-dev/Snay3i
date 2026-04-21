@@ -1,12 +1,15 @@
+import 'react-native-worklets';
+import 'react-native-reanimated';
 import 'react-native-gesture-handler';
 import { enableScreens } from 'react-native-screens';
 enableScreens(true);
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState, InteractionManager } from 'react-native';
+import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState, InteractionManager, Dimensions } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators, StackNavigationOptions } from '@react-navigation/stack';
+import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { auth, db } from './src/config/firebase';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
@@ -27,8 +30,31 @@ import ClientBookingsScreen from './screens/ClientBookingsScreen';
 import EmailVerificationScreen from './screens/EmailVerificationScreen';
 import RechargeScreen from './screens/RechargeScreen';
 import RefundScreen from './screens/RefundScreen';
+import BottomTabs from './src/components/BottomTabs';
 
 const Stack = createStackNavigator();
+const Tab = createMaterialTopTabNavigator();
+
+const { width } = Dimensions.get('window');
+
+function SwipeHub() {
+  return (
+    <Tab.Navigator
+      initialRouteName="Home"
+      tabBarPosition="bottom"
+      tabBar={props => <BottomTabs {...props} />}
+      screenOptions={{
+        swipeEnabled: true,
+        animationEnabled: true,
+      }}
+    >
+      <Tab.Screen name="Home" component={HomeScreen} />
+      <Tab.Screen name="ManageService" component={ManageServiceScreen} />
+      <Tab.Screen name="ChatList" component={ChatListScreen} />
+      <Tab.Screen name="UserProfile" component={ProfileScreen} />
+    </Tab.Navigator>
+  );
+}
 
 const SplashScreen = () => (
   <View style={styles.splashContainer}>
@@ -40,13 +66,26 @@ const SplashScreen = () => (
   </View>
 );
 
+const SPRING_CONFIG = {
+  animation: 'spring' as const,
+  config: {
+    stiffness: 1000,
+    damping: 500,
+    mass: 3,
+    overshootClamping: true,
+    restDisplacementThreshold: 0.01,
+    restSpeedThreshold: 0.01,
+  },
+};
+
 const SCREEN_OPTIONS: StackNavigationOptions = {
   headerShown: false,
   gestureEnabled: true,
+  gestureResponseDistance: width, // Full-screen swipe back!
   cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
   transitionSpec: {
-    open:  { animation: 'timing', config: { duration: 150 } },
-    close: { animation: 'timing', config: { duration: 120 } },
+    open: SPRING_CONFIG,
+    close: SPRING_CONFIG,
   },
   detachPreviousScreen: true,
 };
@@ -140,7 +179,7 @@ export default function App() {
         <NavigationContainer>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <Stack.Navigator
-              initialRouteName={user ? (emailVerified ? 'Home' : 'EmailVerification') : 'Auth'}
+              initialRouteName={user ? (emailVerified ? 'SwipeHub' : 'EmailVerification') : 'Auth'}
               screenOptions={SCREEN_OPTIONS}
             >
               {!user ? (
@@ -153,15 +192,12 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <Stack.Screen name="Home"           component={HomeScreen} />
+                  <Stack.Screen name="SwipeHub"       component={SwipeHub} />
                   <Stack.Screen name="ProfileDetail"  component={ProfileDetailScreen} />
                   <Stack.Screen name="Booking"        component={BookingScreen} />
-                  <Stack.Screen name="UserProfile"    component={ProfileScreen} />
-                  <Stack.Screen name="ManageService"  component={ManageServiceScreen} />
-                  <Stack.Screen name="Map"            component={MapScreen} />
-                  <Stack.Screen name="ChatList"       component={ChatListScreen} />
-                  <Stack.Screen name="Chat"           component={ChatScreen} />
                   <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
+                  <Stack.Screen name="Map"            component={MapScreen} />
+                  <Stack.Screen name="Chat"           component={ChatScreen} />
                   <Stack.Screen name="Recharge"       component={RechargeScreen} />
                   <Stack.Screen name="Refund"         component={RefundScreen} />
                 </>

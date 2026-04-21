@@ -111,21 +111,28 @@ class NotificationService {
   async setupFCM(db, currentUser) {
     if (!currentUser) return;
     try {
-      if (!messaging().isDeviceRegisteredForRemoteMessages) {
-        await messaging().registerDeviceForRemoteMessages();
-      }
+      // Always register — safe to call multiple times on Android/iOS
+      await messaging().registerDeviceForRemoteMessages();
+
       const token = await messaging().getToken();
-      
+      if (!token) {
+        console.log('FCM: No token returned — notifications will not work.');
+        return;
+      }
+
+      console.log('FCM token obtained:', token.slice(0, 20) + '...');
+
       // Save token to user profile
       const userRef = doc(db, 'users', currentUser.uid);
       await setDoc(userRef, { fcmToken: token }, { merge: true });
 
       // Refresh token listener
       messaging().onTokenRefresh(async (newToken) => {
+        console.log('FCM token refreshed');
         await setDoc(userRef, { fcmToken: newToken }, { merge: true });
       });
     } catch (e) {
-      console.log('Error setting up FCM:', e);
+      console.log('Error setting up FCM:', e.message || e);
     }
   }
 
