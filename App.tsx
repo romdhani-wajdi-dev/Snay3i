@@ -6,13 +6,13 @@ enableScreens(true);
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState, InteractionManager, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState, InteractionManager, Dimensions, TouchableOpacity } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators, StackNavigationOptions } from '@react-navigation/stack';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { auth, db } from './src/config/firebase';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, updateDoc, serverTimestamp, onSnapshot, getDoc } from 'firebase/firestore';
 import messaging from '@react-native-firebase/messaging';
 import notificationService from './src/services/notificationService';
 import { AppProvider } from './src/context/AppContext';
@@ -56,6 +56,8 @@ function SwipeHub() {
   );
 }
 
+
+
 const SplashScreen = () => (
   <View style={styles.splashContainer}>
     <StatusBar backgroundColor="#2563eb" barStyle="light-content" />
@@ -95,11 +97,38 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [emailVerified, setEmailVerified] = useState(false);
 
-  // 1. Handle user authentication state
+  // 1. Handle user authentication state + ban check on startup
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((u) => {
-      setUser(u);
-      setEmailVerified(u?.emailVerified ?? false);
+    const unsubscribe = auth.onAuthStateChanged(async (u) => {
+      if (u) {
+        // Check ban BEFORE showing the app
+        try {
+          // Check 'isBanned' on user doc
+          const snap = await getDoc(doc(db, 'users', u.uid));
+          const isDocBanned = snap.exists() && snap.data()?.isBanned === true;
+          
+          // Check 'blacklist' collection by email
+          const { collection, query, where, getDocs } = await import('firebase/firestore');
+          const blQuery = query(collection(db, 'blacklist'), where('email', '==', u.email?.toLowerCase().trim() || ''));
+          const blSnap = await getDocs(blQuery);
+          const isBlacklisted = !blSnap.empty;
+
+          if (isDocBanned || isBlacklisted) {
+            await auth.signOut();
+            setUser(null);
+            setEmailVerified(false);
+            if (initializing) setInitializing(false);
+            return;
+          }
+        } catch (e: any) {
+          console.log('Ban startup check error:', e.message);
+        }
+        setUser(u);
+        setEmailVerified(u?.emailVerified ?? false);
+      } else {
+        setUser(null);
+        setEmailVerified(false);
+      }
       if (initializing) setInitializing(false);
     });
     return unsubscribe;
@@ -120,6 +149,33 @@ export default function App() {
     }, 4000);
     return () => clearInterval(interval);
   }, [user, emailVerified]);
+
+  // Ban Check — real-time listener while the app is open
+  useEffect(() => {
+    if (!user) return;
+    
+    // Listen to 'isBanned' field on user document
+    const userRef = doc(db, 'users', user.uid);
+    const unsubBan = onSnapshot(userRef, async (snap: any) => {
+      if (snap.exists() && snap.data()?.isBanned === true) {
+        try { await auth.signOut(); } catch (err) {}
+      }
+    }, (err) => console.log('Ban check error:', err.message));
+
+    // Listen to 'blacklist' collection
+    const { collection, query, where } = require('firebase/firestore');
+    const blQuery = query(collection(db, 'blacklist'), where('email', '==', user.email?.toLowerCase().trim() || ''));
+    const unsubBl = onSnapshot(blQuery, async (snap: any) => {
+      if (!snap.empty) {
+        try { await auth.signOut(); } catch (err) {}
+      }
+    }, (err) => console.log('Blacklist check error:', err.message));
+
+    return () => {
+      unsubBan();
+      unsubBl();
+    };
+  }, [user]);
 
   // 2. Handle Online/Offline Presence & Notifications
   useEffect(() => {

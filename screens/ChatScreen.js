@@ -108,14 +108,7 @@ const ChatScreen = ({ route, navigation }) => {
       // ── 1. Chat unlock check (booking-based) ─────────────────────────────
       const checkIsUnlocked = (data, otherUid, roleField) => {
         if (data[roleField] === otherUid && data.status === 'accepted') {
-          if (!data.date || !data.slot) return true;
-          const parts = data.slot.split(':');
-          const hours = parseInt(parts[0], 10) || 0;
-          const mins = parseInt(parts[1], 10) || 0;
-          const bookingDate = new Date(data.date);
-          bookingDate.setHours(hours, mins, 0, 0);
-          const diffHours = (new Date() - bookingDate) / (1000 * 60 * 60);
-          return diffHours <= 2;
+          return true;
         }
         return false;
       };

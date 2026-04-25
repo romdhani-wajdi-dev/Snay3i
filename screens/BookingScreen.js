@@ -278,7 +278,7 @@ const BookingScreen = ({ route, navigation }) => {
         ),
         buttons: [{
           text: t('Go Home', 'Accueil', 'الرئيسية'),
-          onPress: () => navigation.navigate('Home')
+          onPress: () => navigation.navigate('SwipeHub')
         }]
       });
     } catch (error) {

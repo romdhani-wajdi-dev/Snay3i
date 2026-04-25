@@ -135,70 +135,71 @@ class NotificationService {
       console.log('Error setting up FCM:', e.message || e);
     }
   }
-
   async sendVercelPush(db, targetUserId, title, body, data = {}) {
     try {
       const { getDoc } = require('firebase/firestore');
       const targetUserDoc = await getDoc(doc(db, 'users', targetUserId));
-      
-      if (targetUserDoc.exists()) {
-        const userData = targetUserDoc.data();
-        const fcmToken = userData.fcmToken;
-
-        // Always send push — foreground duplicate suppression is handled by currentActiveChatId
-        if (fcmToken) {
-          await fetch('https://snay3i-snay3i.vercel.app/api/sendPush', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              fcmToken: fcmToken,
-              title: title,
-              body: body,
-              data: data
-            })
-          });
-        }
+      if (!targetUserDoc.exists()) {
+        console.log('sendVercelPush: user doc not found for', targetUserId);
+        return;
+      }
+      const fcmToken = targetUserDoc.data()?.fcmToken;
+      if (!fcmToken) {
+        console.log('sendVercelPush: no FCM token for user', targetUserId);
+        return;
+      }
+      const resp = await fetch('https://snay3i-admin-pnael.vercel.app/api/sendPush', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fcmToken, title, body, data }),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        console.log('sendVercelPush: Vercel returned', resp.status, errText);
+      } else {
+        const result = await resp.json();
+        console.log('sendVercelPush: success', result.messageId);
       }
     } catch (error) {
-      console.log('Push notification trigger failed', error);
+      console.log('sendVercelPush: network error', error.message);
     }
   }
 
   async scheduleBookingReminder(booking, title, body) {
     try {
       if (!booking.date || !booking.slot) return;
-      
+
       // Parse booking date and time. Assuming slot is like '14:00'
       const datetimeString = `${booking.date}T${booking.slot.length === 5 ? booking.slot : booking.slot + ':00'}:00`;
       const bookingTime = new Date(datetimeString).getTime();
       const now = Date.now();
-      
+
       let triggerTime = bookingTime - (24 * 60 * 60 * 1000); // 24 hours before
-      
+
       if (triggerTime <= now) {
-         triggerTime = bookingTime - (60 * 60 * 1000); // 1 hour before
+        triggerTime = bookingTime - (60 * 60 * 1000); // 1 hour before
       }
-      
+
       if (triggerTime <= now) {
-         console.log("Booking is too soon to schedule a reminder.");
-         return;
+        console.log("Booking is too soon to schedule a reminder.");
+        return;
       }
-      
+
       const trigger = {
-         type: TriggerType.TIMESTAMP,
-         timestamp: triggerTime,
+        type: TriggerType.TIMESTAMP,
+        timestamp: triggerTime,
       };
-      
+
       await notifee.createTriggerNotification(
-         {
-            title: title,
-            body: body,
-            android: {
-              channelId: 'default',
-              importance: AndroidImportance.HIGH,
-            },
-         },
-         trigger
+        {
+          title: title,
+          body: body,
+          android: {
+            channelId: 'default',
+            importance: AndroidImportance.HIGH,
+          },
+        },
+        trigger
       );
       console.log("Successfully scheduled reminder for", new Date(triggerTime).toString());
     } catch (e) {

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, ScrollView, FlatList, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions, InteractionManager } from 'react-native';
+import { View, Text, Image, StyleSheet, TouchableOpacity, FlatList, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions, InteractionManager } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
 import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart, Lock, User, AlertCircle } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
@@ -54,22 +55,16 @@ const ProfileDetailScreen = ({ route, navigation }) => {
     let unsubChat, unsubUser, unsubReactions, unsubReviews;
 
     const interactionPromise = InteractionManager.runAfterInteractions(() => {
-      // 1. Chat unlock check
-      const bookQ = query(
-        collection(db, 'bookings'),
-        where('userId', '==', auth.currentUser.uid)
-      );
-      unsubChat = onSnapshot(bookQ, (snap) => {
-        let hasUnlocked = false;
-        snap.forEach(docSnap => {
-          const data = docSnap.data();
-          if (data.proUserId === pro.userId && data.chatUnlocked === true) {
-            hasUnlocked = true;
-          }
-        });
-        setChatUnlocked(hasUnlocked);
+      // 1. Chat unlock check — listen to the chat document directly.
+      //    Works for BOTH directions: client viewing provider's profile
+      //    AND provider viewing client's profile (after accepting their booking).
+      const chatDocId = [auth.currentUser.uid, pro.userId].sort().join('_');
+      unsubChat = onSnapshot(doc(db, 'chats', chatDocId), (chatSnap) => {
+        setChatUnlocked(chatSnap.exists());
       }, (error) => {
-        console.log('ProfileDetail chat check error:', error.message);
+        // permission-denied = chat doc doesn’t exist yet (not a participant)
+        if (error.code === 'permission-denied') setChatUnlocked(false);
+        else console.log('ProfileDetail chat check error:', error.message);
       });
 
       // 2. Favorites listener
@@ -217,13 +212,21 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         createdAt: new Date().toISOString()
       });
 
-      // 2. Compute new average from in-memory reviews + the new one (avoids a second Firestore read that fails permission)
+      // 2. Compute new average from in-memory reviews + the new one
       const allRatings = [...reviews.map(r => r.rating || 0), ratingInput];
       const newAverage = (allRatings.reduce((a, b) => a + b, 0) / allRatings.length).toFixed(1);
 
-      // 3. Sync the new average rating back to the professional's document so the HomeScreen updates automatically
+      // 3. Sync new average rating back to the professional doc (best-effort)
+      //    Wrapped separately so a permission error here doesn't hide the success.
       if (pro.id) {
-        await updateDoc(doc(db, 'professionals', pro.id), { rating: newAverage });
+        try {
+          await updateDoc(doc(db, 'professionals', pro.id), {
+            rating: newAverage,
+            ratingCount: allRatings.length,
+          });
+        } catch (syncErr) {
+          console.log('Rating sync error (non-critical):', syncErr.message);
+        }
       }
 
       showAlert({
@@ -333,16 +336,23 @@ const ProfileDetailScreen = ({ route, navigation }) => {
     try {
       const chatDocId = [currentUser.uid, pro.userId].sort().join('_');
       const chatDocRef = doc(db, 'chats', chatDocId);
-      
+
+      // Fetch current user's real avatar from Firestore
+      let currentUserAvatar = currentUser.photoURL || 'https://randomuser.me/api/portraits/men/1.jpg';
+      try {
+        const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        if (userSnap.exists() && userSnap.data()?.avatar) {
+          currentUserAvatar = userSnap.data().avatar;
+        }
+      } catch (_) {}
+
       let chatExists = false;
       try {
         const chatSnap = await getDoc(chatDocRef);
         chatExists = chatSnap.exists();
       } catch (permissionError) {
-        // If we get Permission Denied, it's likely a new chat that doesn't exist yet,
-        // and our rules deny 'get' for documents we're not a participant of.
-        console.log("Chat existence check permission error (likely new chat):", permissionError.code);
-        chatExists = false; 
+        console.log('Chat existence check permission error (likely new chat):', permissionError.code);
+        chatExists = false;
       }
 
       if (!chatExists) {
@@ -353,11 +363,12 @@ const ProfileDetailScreen = ({ route, navigation }) => {
             [pro.userId]: pro.name || 'Provider'
           },
           participantAvatars: {
-            [currentUser.uid]: 'https://randomuser.me/api/portraits/men/1.jpg',
+            [currentUser.uid]: currentUserAvatar,
             [pro.userId]: pro.image || 'https://randomuser.me/api/portraits/lego/1.jpg'
           },
           lastMessage: '',
-          updatedAt: serverTimestamp()
+          updatedAt: serverTimestamp(),
+          unreadCounts: { [currentUser.uid]: 0, [pro.userId]: 0 }
         }, { merge: true });
       }
 
@@ -380,16 +391,16 @@ const ProfileDetailScreen = ({ route, navigation }) => {
     }
   };
 
-  // Helper component to render stars
-  const renderStars = (count, size = 16, interactive = false) => {
+  // Helper: render stars. Pass an onStarPress callback to make them interactive.
+  const renderStars = (count, size = 16, onStarPress = null) => {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         {[1, 2, 3, 4, 5].map((star) => (
           <TouchableOpacity
             key={star}
-            disabled={!interactive}
-            onPress={() => interactive && setRatingInput(star)}
-            style={{ padding: interactive ? 5 : 0 }}
+            disabled={!onStarPress}
+            onPress={() => onStarPress && onStarPress(star)}
+            style={{ padding: onStarPress ? 5 : 0 }}
           >
             <Star
               size={size}
@@ -672,7 +683,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
             <View style={styles.starSelection}>
               <Text style={{ fontSize: 16, color: '#475569', marginBottom: 15 }}>{t('Tap to rate:', 'Appuyez pour évaluer:', 'اضغط للتقييم:')}</Text>
-              {renderStars(ratingInput, 32, true)}
+              {renderStars(ratingInput, 32, (s) => setRatingInput(s))}
             </View>
 
             <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#1e293b', marginTop: 20, marginBottom: 8 }}>{t('Your Comment', 'Votre commentaire', 'تعليقك')}</Text>
@@ -681,6 +692,8 @@ const ProfileDetailScreen = ({ route, navigation }) => {
               placeholder="What was your experience like?"
               multiline
               textAlignVertical="top"
+              autoCorrect={false}
+              autoCapitalize="sentences"
               value={commentInput}
               onChangeText={setCommentInput}
             />
@@ -719,7 +732,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
 
             <View style={styles.starSelection}>
               <Text style={{ fontSize: 16, color: '#475569', marginBottom: 15 }}>{t('Tap to rate:', 'Appuyez pour évaluer:', 'اضغط للتقييم:')}</Text>
-              {renderStars(clientRatingInput, 32, true)}
+              {renderStars(clientRatingInput, 32, (s) => setClientRatingInput(s))}
             </View>
 
             <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#1e293b', marginTop: 20, marginBottom: 8 }}>{t('Your Comment', 'Votre commentaire', 'تعليقك')}</Text>
@@ -728,11 +741,10 @@ const ProfileDetailScreen = ({ route, navigation }) => {
               placeholder="What was your experience like?"
               multiline
               textAlignVertical="top"
+              autoCorrect={false}
+              autoCapitalize="sentences"
               value={clientCommentInput}
-              onChangeText={(text) => {
-                 // Sync internal state to avoid uncontrolled issues
-                 setClientCommentInput(text);
-              }}
+              onChangeText={setClientCommentInput}
             />
 
             <TouchableOpacity style={styles.submitReviewBtn} onPress={handleSubmitClientReviewDirect} disabled={clientSubmitting}>

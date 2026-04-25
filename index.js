@@ -14,40 +14,11 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
 import messaging from '@react-native-firebase/messaging';
 
 messaging().setBackgroundMessageHandler(async remoteMessage => {
-  console.log('Background message received:', JSON.stringify(remoteMessage.data));
-
-  try {
-    const data = remoteMessage.data || {};
-    // Data-only messages carry title/body inside `data` field
-    const title = data.title || remoteMessage.notification?.title || 'Snay3i';
-    const body = data.body || remoteMessage.notification?.body || 'New notification';
-
-    // Always ensure channel exists (must be recreated if app was killed by OS)
-    await notifee.createChannel({
-      id: 'default',
-      name: 'Default Channel',
-      importance: AndroidImportance.HIGH,
-      sound: 'default',
-    });
-
-    await notifee.displayNotification({
-      title,
-      body,
-      android: {
-        channelId: 'default',
-        importance: AndroidImportance.HIGH,
-        sound: 'default',
-        pressAction: {
-          id: 'default',
-        },
-        smallIcon: 'ic_launcher',
-      },
-      data,
-    });
-    console.log('Background notification displayed:', title);
-  } catch (err) {
-    console.error('Error displaying background notification:', err);
-  }
+  // FCM now auto-displays the notification when app is background/killed
+  // via the `notification` payload in sendPush.js.
+  // We do NOT call notifee.displayNotification() here — it would create duplicates.
+  // This handler is kept for future data processing (e.g. badge counts, analytics).
+  console.log('Background FCM received (displayed by OS):', remoteMessage.data?.type);
 });
 
 AppRegistry.registerComponent(appName, () => App);

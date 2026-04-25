@@ -506,7 +506,13 @@ const ProfileScreen = ({ navigation, route }) => {
               setLoading(true);
 
               // Auto-cancel associated pending and accepted bookings
-              const bookingsQ = query(collection(db, 'bookings'), where('proId', '==', serviceId));
+              // ⚠️ Must include proUserId in WHERE — security rules check proUserId == auth.uid
+              // Queries without this field fail with permission-denied at the Firestore level.
+              const bookingsQ = query(
+                collection(db, 'bookings'),
+                where('proId', '==', serviceId),
+                where('proUserId', '==', currentUser.uid)
+              );
               const bookingsSnap = await getDocs(bookingsQ);
               const cancelPromises = [];
 
@@ -515,17 +521,30 @@ const ProfileScreen = ({ navigation, route }) => {
                 if (bData.status === 'pending' || bData.status === 'accepted') {
                   // Cancel the booking
                   cancelPromises.push(updateDoc(doc(db, 'bookings', bDoc.id), { status: 'cancelled_by_pro' }));
-                  
-                  // Notify client
+
                   if (bData.userId) {
+                    const cancelMsg = `Votre réservation a été annulée car le prestataire ${currentUser?.displayName || ''} a supprimé ce service.`;
+
+                    // In-app Firestore notification
                     cancelPromises.push(addDoc(collection(db, 'notifications'), {
                       targetUserId: bData.userId,
-                      type: 'booking_response',
-                      message: `Votre réservation a été annulée car le service a été supprimé par le prestataire.`,
+                      type: 'booking_cancelled',
+                      message: cancelMsg,
                       read: false,
                       createdAt: new Date().toISOString(),
                       bookingId: bDoc.id
                     }));
+
+                    // Push notification
+                    cancelPromises.push(
+                      notificationService.sendVercelPush(
+                        db,
+                        bData.userId,
+                        'Réservation annulée',
+                        cancelMsg,
+                        { type: 'booking_cancelled' }
+                      ).catch(err => console.log('Push err:', err.message))
+                    );
                   }
                 }
               });

@@ -49,6 +49,8 @@ import {
   doc,
   setDoc,
   getDocs,
+  serverTimestamp,
+  getDoc,
 } from 'firebase/firestore';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
@@ -248,6 +250,38 @@ const ManageServiceScreen = ({ navigation }) => {
           }
 
           await updateDoc(doc(db, 'bookings', booking.id), updatePayload);
+
+          // Auto-create / unlock chat when booking is accepted
+          if (newStatus === 'accepted' && booking.userId) {
+            try {
+              const chatDocId = [currentUser.uid, booking.userId].sort().join('_');
+              const chatDocRef = doc(db, 'chats', chatDocId);
+              // Fetch provider's stored avatar
+              let providerAvatar = currentUser.photoURL || 'https://randomuser.me/api/portraits/lego/1.jpg';
+              try {
+                const provSnap = await getDoc(doc(db, 'users', currentUser.uid));
+                if (provSnap.exists() && provSnap.data()?.avatar) {
+                  providerAvatar = provSnap.data().avatar;
+                }
+              } catch (_) {}
+              await setDoc(chatDocRef, {
+                participants: [currentUser.uid, booking.userId],
+                participantNames: {
+                  [currentUser.uid]: currentUser.displayName || 'Provider',
+                  [booking.userId]: booking.userName || 'Client',
+                },
+                participantAvatars: {
+                  [currentUser.uid]: providerAvatar,
+                  [booking.userId]: 'https://randomuser.me/api/portraits/men/1.jpg',
+                },
+                lastMessage: '',
+                updatedAt: serverTimestamp(),
+                unreadCounts: { [currentUser.uid]: 0, [booking.userId]: 0 },
+              }, { merge: true });
+            } catch (chatErr) {
+              console.log('Auto-create chat error:', chatErr.message);
+            }
+          }
 
           // Notify client
           if (booking.userId) {
@@ -586,6 +620,23 @@ const ManageServiceScreen = ({ navigation }) => {
                   {booking.status === 'accepted' && (
                     <View style={[styles.actionRow, { marginTop: 10 }]}>
                       <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#eff6ff', borderColor: '#3b82f6', borderWidth: 1 }]}
+                        onPress={() => {
+                          const chatDocId = [user.uid, booking.userId].sort().join('_');
+                          navigation.navigate('Chat', {
+                            chatId: chatDocId,
+                            otherUser: {
+                              uid: booking.userId,
+                              name: booking.userName || 'Client',
+                              avatar: 'https://randomuser.me/api/portraits/men/1.jpg',
+                            },
+                          });
+                        }}
+                      >
+                        <MessageSquare size={18} color="#3b82f6" />
+                        <Text style={[styles.actionBtnText, { color: '#3b82f6' }]}>{t('Chat', 'Discuter', 'محادثة')}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
                         style={[styles.actionBtn, { backgroundColor: '#fee2e2', borderColor: '#ef4444', borderWidth: 1 }]}
                         onPress={() => showAlert({
                            type: 'warning',
@@ -598,7 +649,7 @@ const ManageServiceScreen = ({ navigation }) => {
                         })}
                       >
                         <AlertTriangle size={18} color="#ef4444" />
-                        <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel Accepted Booking', 'Annuler la réservation', 'إلغاء الحجز المقبول')}</Text>
+                        <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{t('Cancel', 'Annuler', 'إلغاء')}</Text>
                       </TouchableOpacity>
                     </View>
                   )}
