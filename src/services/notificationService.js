@@ -138,6 +138,7 @@ class NotificationService {
   async sendVercelPush(db, targetUserId, title, body, data = {}) {
     try {
       const { getDoc } = require('firebase/firestore');
+      const { auth } = require('../config/firebase');
       const targetUserDoc = await getDoc(doc(db, 'users', targetUserId));
       if (!targetUserDoc.exists()) {
         console.log('sendVercelPush: user doc not found for', targetUserId);
@@ -148,10 +149,31 @@ class NotificationService {
         console.log('sendVercelPush: no FCM token for user', targetUserId);
         return;
       }
+
+      // ── Security: Attach Firebase ID Token for server-side verification ──
+      let idToken = '';
+      try {
+        if (auth.currentUser) {
+          idToken = await auth.currentUser.getIdToken();
+        }
+      } catch (tokenErr) {
+        console.log('sendVercelPush: could not get ID token', tokenErr.message);
+      }
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (idToken) {
+        headers['Authorization'] = `Bearer ${idToken}`;
+      }
+
       const resp = await fetch('https://snay3i-admin-pnael.vercel.app/api/sendPush', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fcmToken, title, body, data }),
+        headers,
+        body: JSON.stringify({
+          fcmToken,
+          title: String(title || '').substring(0, 200),
+          body: String(body || '').substring(0, 500),
+          data,
+        }),
       });
       if (!resp.ok) {
         const errText = await resp.text();

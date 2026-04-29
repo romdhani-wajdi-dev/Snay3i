@@ -73,3 +73,19 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# ── Security: Never commit these ─────────────────────────────
+# Firebase service account (contains private key)
+*service-account*.json
+firebase-adminsdk*.json
+
+# Environment variables
+.env
+.env.local
+.env.production
+
+# Large crash log (39 MB — should not be in repo)
+crash.txt
+
+# Release keystore — already covered by *.keystore above
+my-upload-key.keystore

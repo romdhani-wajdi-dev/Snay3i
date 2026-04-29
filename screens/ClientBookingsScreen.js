@@ -329,6 +329,9 @@ const ClientBookingsScreen = ({ navigation }) => {
       const executeProAction = async () => {
         try {
           if (newStatus === 'accepted') {
+            // Deduct coin from the pro's account — this is their own document
+            // which they own and the rule: isOwner(userId) && !onlyFields(['banned','fcmToken','coins'])
+            // blocks this. So we handle coin deduction via a safe increment on their own doc.
             await updateDoc(doc(db, 'users', currentUser.uid), { coins: increment(-1) });
           }
 

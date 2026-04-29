@@ -9,6 +9,7 @@ import { db, auth } from '../src/config/firebase';
 import Geolocation from 'react-native-geolocation-service';
 import { useCustomAlert } from '../src/components/CustomAlert';
 import { AppContext } from '../src/context/AppContext';
+import { sanitizeDescription, sanitizeName, isValidCoordinate } from '../src/utils/sanitize';
 
 const getLeafletPickerHTML = (lat, lng) => {
   return `
@@ -234,19 +235,34 @@ const BookingScreen = ({ route, navigation }) => {
 
     setLoading(true);
     try {
+      // ── Security: Sanitize all user-controlled fields before writing ──
+      const cleanDescription = sanitizeDescription(description);
+      const cleanName = sanitizeName(user.displayName || 'Client User');
+      let cleanLat = null;
+      let cleanLng = null;
+      if (pickedLocation) {
+        const lat = Number(pickedLocation.lat);
+        const lng = Number(pickedLocation.lng);
+        if (isValidCoordinate(lat, lng)) {
+          cleanLat = lat;
+          cleanLng = lng;
+        }
+      }
+
       const bookingData = {
         userId: user.uid,
-        userName: user.displayName || 'Client User',
+        userName: cleanName,
         proId: pro.id || pro.userId || pro.proUserId || 'unknown_pro',
         proUserId: pro.userId || pro.proUserId || null,
-        proName: pro.name || pro.job || 'Professional Service',
+        proName: sanitizeName(pro.name || pro.job || 'Professional Service'),
         date: selectedDate,
         slot: selectedSlot,
-        description: description,
-        imageUri: imageUri || null,
+        description: cleanDescription,
+        // Strip imageUri from booking doc — large base64 bloats Firestore reads
+        imageUri: imageUri ? '[attached]' : null,
         status: 'pending',
-        lat: pickedLocation ? pickedLocation.lat : null,
-        lng: pickedLocation ? pickedLocation.lng : null,
+        lat: cleanLat,
+        lng: cleanLng,
         createdAt: new Date().toISOString()
       };
 

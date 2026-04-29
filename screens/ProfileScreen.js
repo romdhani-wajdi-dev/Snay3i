@@ -63,6 +63,7 @@ import { signOut, updateProfile } from 'firebase/auth';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc, setDoc, getDocs, increment } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import notificationService from '../src/services/notificationService';
+import { sanitizeText, sanitizeName, sanitizeDescription, isValidCoordinate } from '../src/utils/sanitize';
 const ProfileScreen = ({ navigation, route }) => {
   const { language, changeLanguage, theme, toggleTheme, t, colors } = useContext(AppContext);
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -413,22 +414,26 @@ const ProfileScreen = ({ navigation, route }) => {
       // Get location from map pin-drop or fallback
       let proLocation = pinLocation || { lat: 0, lng: 0 };
 
+      // ── Security: Sanitize all user inputs before writing to Firestore ──
+      const cleanLat = isValidCoordinate(Number(proLocation.lat), Number(proLocation.lng)) ? Number(proLocation.lat) : 0;
+      const cleanLng = isValidCoordinate(Number(proLocation.lat), Number(proLocation.lng)) ? Number(proLocation.lng) : 0;
+
       const serviceData = {
-        name: serviceName,
-        job: jobTitle,
-        price: '', // Removed hourly price
-        location: location,
-        rating: "New",
+        name: sanitizeName(serviceName),
+        job: sanitizeText(jobTitle, 100),
+        price: '',
+        location: sanitizeText(location, 200),
+        rating: 'New',
         category: selectedCategory,
-        description: description,
+        description: sanitizeDescription(description),
         image: finalImageUrl,
-        serviceImages: serviceImages,
+        serviceImages: serviceImages.slice(0, 5), // enforce max 5 images
         avatar: profilePicture || null,
-        region: userData.region || '',
-        city: userData.city || '',
-        userId: currentUser?.uid || "anonymous",
-        lat: proLocation.lat,
-        lng: proLocation.lng,
+        region: sanitizeText(userData.region || '', 100),
+        city: sanitizeText(userData.city || '', 100),
+        userId: currentUser?.uid || 'anonymous',
+        lat: cleanLat,
+        lng: cleanLng,
         createdAt: new Date().toISOString()
       };
 
@@ -642,14 +647,15 @@ const ProfileScreen = ({ navigation, route }) => {
     setSavingInfo(true);
     try {
       const userRef = doc(db, 'users', currentUser.uid);
+      // ── Security: Sanitize personal info fields ──
       await setDoc(userRef, {
-        fullName: userData.fullName,
-        phoneNumber: userData.phoneNumber,
-        bio: userData.bio,
-        location: userData.location,
-        email: userData.email,
-        region: userData.region,
-        city: userData.city,
+        fullName: sanitizeName(userData.fullName),
+        phoneNumber: sanitizeText(userData.phoneNumber || '', 20),
+        bio: sanitizeDescription(userData.bio || ''),
+        location: sanitizeText(userData.location || '', 200),
+        email: userData.email, // email is not user-editable in UI
+        region: sanitizeText(userData.region || '', 100),
+        city: sanitizeText(userData.city || '', 100),
         uid: currentUser.uid,
         updatedAt: new Date().toISOString()
       }, { merge: true });
