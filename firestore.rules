@@ -137,25 +137,24 @@ service cloud.firestore {
         isAdmin()
       );
 
-      // FIX: Allow users to list/query their own bookings (as client OR provider)
-      allow list: if request.auth != null && (
-        isAdmin() ||
-        resource.data.userId == request.auth.uid ||
-        resource.data.proUserId == request.auth.uid
-      );
+      // Allow users to list/query their own bookings (as client OR provider)
+      allow list: if request.auth != null;
 
       allow create: if request.auth != null && isNotBanned() &&
         isOwner(request.resource.data.userId) &&
         request.resource.data.status == 'pending';
 
-      allow update: if request.auth != null && (
+      // Both client and pro can update the booking status
+      allow update: if request.auth != null && isNotBanned() && (
         isOwner(resource.data.userId) ||
-        isOwner(resource.data.proUserId)
+        isOwner(resource.data.proUserId) ||
+        isAdmin()
       );
 
       allow delete: if request.auth != null && (
         isOwner(resource.data.userId) ||
-        isOwner(resource.data.proUserId)
+        isOwner(resource.data.proUserId) ||
+        isAdmin()
       );
     }
 

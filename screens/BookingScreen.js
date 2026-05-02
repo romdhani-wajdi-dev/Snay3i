@@ -66,14 +66,29 @@ const BookingScreen = ({ route, navigation }) => {
     for (let i = 0; i < 7; i++) {
       const d = new Date();
       d.setDate(now.getDate() + i);
-      days.push({ id: d.toISOString().split('T')[0], dayName: dayNames[d.getDay()], dayNumber: d.getDate().toString() });
+      // Ensure we use the local date string format
+      const localDateStr = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+      days.push({ id: localDateStr, dayName: dayNames[d.getDay()], dayNumber: d.getDate().toString() });
     }
     return days;
   }, []);
 
   const availableHours = useMemo(() => {
-    return Array.from({ length: 11 }, (_, i) => `${(i + 8).toString().padStart(2, '0')}:00`);
-  }, []);
+    const hours = Array.from({ length: 11 }, (_, i) => `${(i + 8).toString().padStart(2, '0')}:00`);
+    
+    // Filter out past time slots if the selected date is today
+    if (selectedDate) {
+      const today = new Date();
+      // Compare local date strings for accuracy
+      const todayStr = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+      
+      if (selectedDate === todayStr) {
+        const currentHour = today.getHours();
+        return hours.filter(h => parseInt(h.split(':')[0], 10) > currentHour);
+      }
+    }
+    return hours;
+  }, [selectedDate]);
 
   const [selectedDate, setSelectedDate] = useState(dates[0].id);
   const [selectedSlot, setSelectedSlot] = useState(availableHours[0]);

@@ -340,14 +340,19 @@ const ManageServiceScreen = ({ navigation }) => {
           }
 
           // SYNC: Mark all related unread notifications as read
-          const syncQuery = query(
-            collection(db, 'notifications'),
-            where('bookingId', '==', booking.id),
-            where('read', '==', false)
-          );
-          const syncSnap = await getDocs(syncQuery);
-          for (const d of syncSnap.docs) {
-            await updateDoc(doc(db, 'notifications', d.id), { read: true });
+          try {
+            const syncQuery = query(
+              collection(db, 'notifications'),
+              where('targetUserId', '==', currentUser.uid),
+              where('bookingId', '==', booking.id),
+              where('read', '==', false)
+            );
+            const syncSnap = await getDocs(syncQuery);
+            for (const d of syncSnap.docs) {
+              await updateDoc(doc(db, 'notifications', d.id), { read: true });
+            }
+          } catch (syncErr) {
+            console.log('Non-critical error syncing notifications:', syncErr);
           }
 
           showAlert({

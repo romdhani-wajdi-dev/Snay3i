@@ -49,6 +49,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
   const [clientSubmitting, setClientSubmitting] = useState(false);
 
   // Report/Signal state
+  const [hasReported, setHasReported] = useState(false);
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [reportDetails, setReportDetails] = useState('');
@@ -147,6 +148,19 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           setClientReviews(list);
           setLoadingClientReviews(false);
         }, () => setLoadingClientReviews(false));
+
+        // 6. Check if already reported
+        if (auth.currentUser) {
+          const reportQuery = query(
+            collection(db, 'reports'),
+            where('reporterId', '==', auth.currentUser.uid),
+            where('reportedId', '==', pro.userId || pro.id)
+          );
+          getDocs(reportQuery).then(snap => {
+            setHasReported(!snap.empty);
+          }).catch(e => console.log('Report check error', e));
+        }
+
       } else {
         setLoadingClientReviews(false);
       }
@@ -406,6 +420,10 @@ const ProfileDetailScreen = ({ route, navigation }) => {
   };
 
   const handleSubmitReport = async () => {
+    if (hasReported) {
+      showAlert({ type: 'warning', title: 'Already Reported', message: 'You have already reported this provider.', buttons: [{ text: 'OK' }] });
+      return;
+    }
     if (!reportReason) {
       showAlert({ type: 'warning', title: 'Select Reason', message: 'Please select a reason for your report.', buttons: [{ text: 'OK' }] });
       return;
@@ -425,6 +443,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       setReportModalVisible(false);
       setReportReason('');
       setReportDetails('');
+      setHasReported(true);
       showAlert({ type: 'success', title: 'Report Sent', message: 'Your report has been sent to the admin. Thank you for keeping the platform safe.', buttons: [{ text: 'OK' }] });
     } catch (err) {
       showAlert({ type: 'error', title: 'Error', message: err.message, buttons: [{ text: 'OK' }] });
@@ -465,8 +484,12 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Profile', 'Profil', 'الملف الشخصي')}</Text>
         {!isOwner ? (
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity onPress={() => setReportModalVisible(true)} style={[styles.backButton, { backgroundColor: '#fef2f2' }]}>
-              <Flag size={20} color="#ef4444" />
+            <TouchableOpacity 
+              disabled={hasReported}
+              onPress={() => setReportModalVisible(true)} 
+              style={[styles.backButton, { backgroundColor: hasReported ? '#f1f5f9' : '#fef2f2' }]}
+            >
+              <Flag size={20} color={hasReported ? "#94a3b8" : "#ef4444"} />
             </TouchableOpacity>
             <TouchableOpacity onPress={toggleFavorite} style={styles.backButton}>
               <Heart size={24} color={isFavorite ? "#ef4444" : "#cbd5e1"} fill={isFavorite ? "#ef4444" : "transparent"} />

@@ -69,6 +69,7 @@ import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, deleteDoc
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import notificationService from '../src/services/notificationService';
 import { sanitizeText, sanitizeName, sanitizeDescription, isValidCoordinate } from '../src/utils/sanitize';
+import { navigationRef } from '../App';
 const ProfileScreen = ({ navigation, route }) => {
   const { language, changeLanguage, theme, toggleTheme, t, colors } = useContext(AppContext);
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -314,9 +315,16 @@ const ProfileScreen = ({ navigation, route }) => {
           style: 'destructive',
           onPress: async () => {
             try {
+              // Sign out first, then the onAuthStateChanged listener in App.tsx
+              // will automatically reset to 'Auth' via the global navigationRef
               await signOut(auth);
-              // App.tsx onAuthStateChanged will automatically redirect to Auth screen
             } catch (error) {
+              // If signOut fails, force-navigate to Auth as a fallback
+              try {
+                if (navigationRef.isReady()) {
+                  navigationRef.reset({ index: 0, routes: [{ name: 'Auth' }] });
+                }
+              } catch (_) {}
               showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
             }
           }

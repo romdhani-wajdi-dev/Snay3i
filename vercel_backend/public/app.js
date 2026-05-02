@@ -23,6 +23,7 @@ let unsubUsers = null;
 let unsubBlacklist = null;
 let unsubAlerts = null;
 let unsubDashboard = null;
+let usersCache = {};
 
 const ADMIN_EMAIL = "admin@sna3i.com";
 
@@ -772,7 +773,11 @@ function loadUsers() {
     unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
         usersList.innerHTML = '';
         const users = [];
-        snap.forEach(d => users.push({ id: d.id, ...d.data() }));
+        snap.forEach(d => {
+            const data = d.data();
+            users.push({ id: d.id, ...data });
+            usersCache[d.id] = data;
+        });
         users.sort((a, b) => (b.coins || 0) - (a.coins || 0));
 
         totalUsersCount.textContent = `${users.length} Users`;
@@ -1015,7 +1020,15 @@ function loadSignals() {
                     </div>
                     
                     <div class="flex items-center gap-2 lg:flex-col lg:justify-center">
-                        ${!r.resolved ? `
+                        ${!r.resolved ? (
+                            usersCache[r.reportedId]?.isBanned ? `
+                            <button class="bg-slate-100 border border-slate-200 text-slate-500 px-4 py-2 rounded-lg text-sm font-bold w-full text-center cursor-not-allowed" disabled>
+                                Is Banned
+                            </button>
+                            <button class="resolve-signal-btn bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-lg text-sm font-bold transition w-full text-center" data-id="${r.id}">
+                                Dismiss
+                            </button>
+                            ` : `
                             <button class="ban-user-btn bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white px-4 py-2 rounded-lg text-sm font-bold transition w-full text-center" 
                                 data-uid="${r.reportedId}" data-email="" data-name="${r.reportedName || r.reportedId}">
                                 Ban User
@@ -1023,7 +1036,8 @@ function loadSignals() {
                             <button class="resolve-signal-btn bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-lg text-sm font-bold transition w-full text-center" data-id="${r.id}">
                                 Dismiss
                             </button>
-                        ` : ''}
+                            `
+                        ) : ''}
                     </div>
                 </div>
             `;

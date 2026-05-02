@@ -294,11 +294,7 @@ const AuthScreen = ({ navigation }) => {
             </View>
 
             <View style={styles.footer}>
-               <Text style={styles.orText}>Or continue with</Text>
-               <View style={styles.socialRow}>
-                 <TouchableOpacity style={styles.socialBtn}><Chrome size={24} color="#1e293b" /></TouchableOpacity>
-                 <TouchableOpacity style={styles.socialBtn}><Github size={24} color="#1e293b" /></TouchableOpacity>
-               </View>
+
                <TouchableOpacity style={styles.toggleBtn} onPress={() => setIsLogin(!isLogin)}>
                  <Text style={styles.toggleText}>
                    {isLogin ? "Don't have an account? " : "Already have an account? "}

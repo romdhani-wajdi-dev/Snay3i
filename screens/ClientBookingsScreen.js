@@ -195,16 +195,28 @@ const ClientBookingsScreen = ({ navigation }) => {
     for (let i = 0; i < 7; i++) {
       const d = new Date();
       d.setDate(now.getDate() + i);
-      days.push({ id: d.toISOString().split('T')[0], dayName: dayNames[d.getDay()], dayNumber: d.getDate().toString() });
+      const localDateStr = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+      days.push({ id: localDateStr, dayName: dayNames[d.getDay()], dayNumber: d.getDate().toString() });
     }
     return days;
   }, []);
 
-  const availableHours = useMemo(() =>
-    Array.from({ length: 11 }, (_, i) => `${(i + 8).toString().padStart(2, '0')}:00`), []);
-
   const [selectedDate, setSelectedDate] = useState(dates[0].id);
-  const [selectedSlot, setSelectedSlot] = useState(availableHours[0]);
+
+  const availableHours = useMemo(() => {
+    const hours = Array.from({ length: 11 }, (_, i) => `${(i + 8).toString().padStart(2, '0')}:00`);
+    if (selectedDate) {
+      const today = new Date();
+      const todayStr = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+      if (selectedDate === todayStr) {
+        const currentHour = today.getHours();
+        return hours.filter(h => parseInt(h.split(':')[0], 10) > currentHour);
+      }
+    }
+    return hours;
+  }, [selectedDate]);
+
+  const [selectedSlot, setSelectedSlot] = useState('08:00');
 
   // ── Firestore listeners (deferred so they don't block nav animation) ────
   useEffect(() => {
@@ -269,6 +281,7 @@ const ClientBookingsScreen = ({ navigation }) => {
 
   // ── Actions ──────────────────────────────────────────────
   const handleClientAction = async (booking, action) => {
+    let currentStep = 'init';
     try {
       let updatePayload = {};
       if (action === 'cancel') {
@@ -277,19 +290,29 @@ const ClientBookingsScreen = ({ navigation }) => {
         updatePayload = { status: 'pending', date: selectedDate, slot: selectedSlot };
       }
 
+      currentStep = 'update_booking';
       await updateDoc(doc(db, 'bookings', booking.id), updatePayload);
 
+      currentStep = 'query_notifications';
       // SYNC: Clear all old unread notifications for this booking
-      const syncQuery = query(
-        collection(db, 'notifications'),
-        where('bookingId', '==', booking.id),
-        where('read', '==', false)
-      );
-      const syncSnap = await getDocs(syncQuery);
-      for (const d of syncSnap.docs) {
-        await updateDoc(doc(db, 'notifications', d.id), { read: true });
+      try {
+        const syncQuery = query(
+          collection(db, 'notifications'),
+          where('targetUserId', '==', auth.currentUser.uid),
+          where('bookingId', '==', booking.id),
+          where('read', '==', false)
+        );
+        const syncSnap = await getDocs(syncQuery);
+        
+        currentStep = 'update_notifications';
+        for (const d of syncSnap.docs) {
+          await updateDoc(doc(db, 'notifications', d.id), { read: true });
+        }
+      } catch (syncErr) {
+        console.log('Non-critical error syncing notifications:', syncErr);
       }
 
+      currentStep = 'add_notification';
       if (booking.proUserId) {
         const clientName = auth.currentUser?.displayName || 'Client';
         const msg = action === 'cancel'
@@ -305,9 +328,11 @@ const ClientBookingsScreen = ({ navigation }) => {
           createdAt: new Date().toISOString(),
         });
 
+        currentStep = 'send_push';
         await notificationService.sendVercelPush(db, booking.proUserId, 'Mise à jour de réservation', msg, { type: 'booking_update' });
       }
 
+      currentStep = 'show_alert';
       showAlert({
         type: action === 'cancel' ? 'warning' : 'success',
         title: action === 'cancel' ? t('Booking Cancelled', 'Réservation annulée', 'تم إلغاء الحجز') : t('Booking Rescheduled', 'Réservation reportée', 'تم إعادة جدولة الحجز'),
@@ -318,7 +343,8 @@ const ClientBookingsScreen = ({ navigation }) => {
       });
       if (action === 'reschedule') setRescheduleModalVisible(false);
     } catch (err) {
-      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
+      console.error('Client action error at step:', currentStep, err);
+      showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: `[${currentStep}] ${err.message}`, buttons: [{ text: 'OK' }] });
     }
   };
 
@@ -327,14 +353,14 @@ const ClientBookingsScreen = ({ navigation }) => {
       const currentUser = auth.currentUser;
 
       const executeProAction = async () => {
+        let currentStep = 'init';
         try {
           if (newStatus === 'accepted') {
-            // Deduct coin from the pro's account — this is their own document
-            // which they own and the rule: isOwner(userId) && !onlyFields(['banned','fcmToken','coins'])
-            // blocks this. So we handle coin deduction via a safe increment on their own doc.
+            currentStep = 'deduct_coins';
             await updateDoc(doc(db, 'users', currentUser.uid), { coins: increment(-1) });
           }
 
+          currentStep = 'update_booking';
           const updatePayload = { status: newStatus };
           if (newStatus === 'accepted') {
             updatePayload.chatUnlocked = true;
@@ -344,6 +370,7 @@ const ClientBookingsScreen = ({ navigation }) => {
 
           // Create chat document when accepting
           if (newStatus === 'accepted' && booking.userId) {
+            currentStep = 'create_chat';
             const chatDocId = [currentUser.uid, booking.userId].sort().join('_');
             const chatDocRef = doc(db, 'chats', chatDocId);
             await setDoc(chatDocRef, {
@@ -361,18 +388,27 @@ const ClientBookingsScreen = ({ navigation }) => {
             }, { merge: true });
           }
 
+          currentStep = 'query_notifications';
           // SYNC: Clear all old unread notifications for this booking
-          const syncQuery = query(
-            collection(db, 'notifications'),
-            where('bookingId', '==', booking.id),
-            where('read', '==', false)
-          );
-          const syncSnap = await getDocs(syncQuery);
-          for (const d of syncSnap.docs) {
-            await updateDoc(doc(db, 'notifications', d.id), { read: true });
+          try {
+            const syncQuery = query(
+              collection(db, 'notifications'),
+              where('targetUserId', '==', currentUser.uid),
+              where('bookingId', '==', booking.id),
+              where('read', '==', false)
+            );
+            const syncSnap = await getDocs(syncQuery);
+            
+            currentStep = 'update_notifications';
+            for (const d of syncSnap.docs) {
+              await updateDoc(doc(db, 'notifications', d.id), { read: true });
+            }
+          } catch (syncErr) {
+            console.log('Non-critical error syncing notifications:', syncErr);
           }
 
           if (booking.userId) {
+            currentStep = 'add_notification';
             const proName = currentUser?.displayName || 'Le prestataire';
             const msg = newStatus === 'accepted'
               ? `${proName} a accepté votre demande de service.`
@@ -389,9 +425,11 @@ const ClientBookingsScreen = ({ navigation }) => {
               createdAt: new Date().toISOString(),
             });
 
+            currentStep = 'send_push';
             await notificationService.sendVercelPush(db, booking.userId, 'Mise à jour de réservation', msg, { type: 'booking_response' });
           }
 
+          currentStep = 'show_alert';
           // Show rating modal after marking completed
           if (newStatus === 'completed' && !booking.clientRated) {
             setRatingBooking(booking);
@@ -414,7 +452,8 @@ const ClientBookingsScreen = ({ navigation }) => {
             buttons: [{ text: 'OK' }]
           });
         } catch (err) {
-          showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: err.message, buttons: [{ text: 'OK' }] });
+          console.error('Pro action error at step:', currentStep, err);
+          showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: `[${currentStep}] ${err.message}`, buttons: [{ text: 'OK' }] });
         }
       };
 
@@ -522,8 +561,20 @@ const ClientBookingsScreen = ({ navigation }) => {
 
   const openReschedule = async (booking) => {
     setBookingToReschedule(booking);
-    setSelectedDate(dates.find(d => d.id >= booking.date)?.id || dates[0].id);
-    setSelectedSlot(availableHours.includes(booking.slot) ? booking.slot : availableHours[0]);
+    const newSelectedDate = dates.find(d => d.id >= booking.date)?.id || dates[0].id;
+    setSelectedDate(newSelectedDate);
+    
+    // Dynamically compute available hours for the new selected date to prevent closure issues
+    const hours = Array.from({ length: 11 }, (_, i) => `${(i + 8).toString().padStart(2, '0')}:00`);
+    let computedHours = hours;
+    const today = new Date();
+    const todayStr = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+    if (newSelectedDate === todayStr) {
+      const currentHour = today.getHours();
+      computedHours = hours.filter(h => parseInt(h.split(':')[0], 10) > currentHour);
+    }
+    
+    setSelectedSlot(computedHours.includes(booking.slot) ? booking.slot : (computedHours[0] || '08:00'));
     setUnavailableDates([]);
     setFullDates([]);
     if (booking.proUserId) {
