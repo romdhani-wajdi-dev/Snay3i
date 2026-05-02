@@ -10,7 +10,8 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
-  StatusBar
+  StatusBar,
+  Linking
 } from 'react-native';
 import { InteractionManager } from 'react-native';
 import { ScrollView, FlatList } from 'react-native-gesture-handler';
@@ -36,7 +37,11 @@ import {
   Globe,
   Palette,
   Coins,
-  RefreshCw
+  RefreshCw,
+  MessageCircle,
+  Zap,
+  Flag,
+  Clock
 } from 'lucide-react-native';
 import NotificationModal from '../src/components/NotificationModal';
 import BottomTabs from '../src/components/BottomTabs';
@@ -45,17 +50,17 @@ import REGIONS from '../src/data/regions';
 import { AppContext } from '../src/context/AppContext';
 import { useContext } from 'react';
 
-const CATEGORIES = [
-  { label: '🔧 Plumbing', value: 'Plumbing' },
-  { label: '⚡ Electrical', value: 'Electrical' },
-  { label: '🔨 Handyman', value: 'Handyman' },
-  { label: '🧹 Cleaning', value: 'Cleaning' },
-  { label: '🌿 Gardening', value: 'Gardening' },
-  { label: '💻 IT Support', value: 'IT Support' },
-  { label: '🪚 Carpentry', value: 'Carpentry' },
-  { label: '🎨 Painting', value: 'Painting' },
-  { label: '📦 Moving', value: 'Moving' },
-  { label: '📚 Tutoring', value: 'Tutoring' },
+const DEFAULT_CATEGORIES = [
+  { label: '🔧 Plumbing', value: 'Plumbing', emoji: '🔧' },
+  { label: '⚡ Electrical', value: 'Electrical', emoji: '⚡' },
+  { label: '🔨 Handyman', value: 'Handyman', emoji: '🔨' },
+  { label: '🧹 Cleaning', value: 'Cleaning', emoji: '🧹' },
+  { label: '🌿 Gardening', value: 'Gardening', emoji: '🌿' },
+  { label: '💻 IT Support', value: 'IT Support', emoji: '💻' },
+  { label: '🪚 Carpentry', value: 'Carpentry', emoji: '🪚' },
+  { label: '🎨 Painting', value: 'Painting', emoji: '🎨' },
+  { label: '📦 Moving', value: 'Moving', emoji: '📦' },
+  { label: '📚 Tutoring', value: 'Tutoring', emoji: '📚' },
 ];
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db, storage } from '../src/config/firebase';
@@ -91,6 +96,7 @@ const ProfileScreen = ({ navigation, route }) => {
   const [profilePicture, setProfilePicture] = useState(auth.currentUser?.photoURL || 'https://randomuser.me/api/portraits/men/1.jpg');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [fullscreenImage, setFullscreenImage] = useState(null);
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
 
   // Personal Info State
   const [personalInfoModalVisible, setPersonalInfoModalVisible] = useState(false);
@@ -115,6 +121,8 @@ const ProfileScreen = ({ navigation, route }) => {
 
   const [profileStats, setProfileStats] = useState({ rating: 'New', jobs: 0, active: 0 });
   const [coinBalance, setCoinBalance] = useState(0);
+  const [boostRequesting, setBoostRequesting] = useState(false);
+  const [hasPendingBoost, setHasPendingBoost] = useState(false);
 
   // Listen for selectedLocation from MapScreen pin-drop
   useEffect(() => {
@@ -131,9 +139,9 @@ const ProfileScreen = ({ navigation, route }) => {
   useEffect(() => {
     if (!currentUser) return;
 
-    let unsubServices, unsubNotifs, unsubUser, unsubStats;
+    let unsubServices, unsubNotifs, unsubUser, unsubStats, unsubBoost;
 
-    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+    const interactionPromise = { cancel: () => {} }; (async () => {
       // 1. Services Listener
       const q = query(collection(db, 'professionals'), where('userId', '==', currentUser.uid));
       unsubServices = onSnapshot(q, (snapshot) => {
@@ -198,7 +206,17 @@ const ProfileScreen = ({ navigation, route }) => {
         
         setProfileStats(prev => ({ ...prev, jobs: completed, active: active }));
       });
-    });
+
+      // 5. Pending Boost Listener
+      const boostQuery = query(
+        collection(db, 'boostRequests'),
+        where('userId', '==', currentUser.uid),
+        where('status', '==', 'pending')
+      );
+      unsubBoost = onSnapshot(boostQuery, (snapshot) => {
+        setHasPendingBoost(!snapshot.empty);
+      });
+    })();
 
     return () => {
       interactionPromise.cancel();
@@ -206,6 +224,7 @@ const ProfileScreen = ({ navigation, route }) => {
       if (unsubNotifs) unsubNotifs();
       if (unsubUser) unsubUser();
       if (unsubStats) unsubStats();
+      if (typeof unsubBoost === 'function') unsubBoost();
     };
   }, [currentUser]);
 
@@ -241,21 +260,45 @@ const ProfileScreen = ({ navigation, route }) => {
     fetchFavs();
   }, [initialUserData?.favorites]);
 
-
-  // Real-time unread message count for badge
   useEffect(() => {
-    if (!currentUser) return;
-    const chatsQ = query(
+    const q = query(
       collection(db, 'chats'),
-      where('participants', 'array-contains', currentUser.uid)
+      where('participants', 'array-contains', auth.currentUser?.uid || '')
     );
-    const unsubChats = onSnapshot(chatsQ, (snapshot) => {
-      let sum = 0;
-      snapshot.forEach((doc) => { sum += doc.data().unreadCounts?.[currentUser.uid] || 0; });
-      setTotalUnread(sum);
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      let count = 0;
+      snapshot.forEach((doc) => {
+        count += doc.data().unreadCounts?.[auth.currentUser?.uid] || 0;
+      });
+      setTotalUnread(count);
     });
-    return unsubChats;
-  }, [currentUser]);
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    const unsubscribeCats = onSnapshot(collection(db, 'categories'), (snapshot) => {
+      const fetchedCats = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        if (data.active !== false) {
+          fetchedCats.push({ 
+            label: `${data.emoji || '✨'} ${data.value}`, 
+            value: data.value, 
+            emoji: data.emoji 
+          });
+        }
+      });
+      if (fetchedCats.length > 0) {
+        setCategories(fetchedCats);
+      } else {
+        setCategories(DEFAULT_CATEGORIES);
+      }
+    }, (error) => {
+      console.error("Error fetching categories:", error);
+    });
+    return unsubscribeCats;
+  }, []);
+
   const userName = currentUser?.displayName || 'Guest User';
   const userEmail = currentUser?.email || 'Not logged in';
 
@@ -272,7 +315,7 @@ const ProfileScreen = ({ navigation, route }) => {
           onPress: async () => {
             try {
               await signOut(auth);
-              navigation.replace('Auth');
+              // App.tsx onAuthStateChanged will automatically redirect to Auth screen
             } catch (error) {
               showAlert({ type: 'error', title: t('Error', 'Erreur', 'خطأ'), message: error.message, buttons: [{ text: 'OK' }] });
             }
@@ -677,6 +720,99 @@ const ProfileScreen = ({ navigation, route }) => {
     }
   };
 
+  const handleBoostRequest = () => {
+    if (myServices.length === 0) {
+      showAlert({
+        type: 'warning',
+        title: t('No Service', 'Aucun service', 'لا توجد خدمة'),
+        message: t('Please add a service first before requesting a boost.', 'Veuillez ajouter un service avant de demander un boost.', 'يرجى إضافة خدمة أولاً قبل طلب التعزيز.'),
+        buttons: [{ text: 'OK' }]
+      });
+      return;
+    }
+
+    if (hasPendingBoost) {
+      showAlert({
+        type: 'info',
+        title: t('Pending Boost', 'Boost en attente', 'تعزيز قيد الانتظار'),
+        message: t('You already have a pending boost request. Please wait for admin approval.', 'Vous avez déjà une demande de boost en attente.', 'لديك بالفعل طلب تعزيز قيد الانتظار. يرجى انتظار الموافقة.'),
+        buttons: [{ text: 'OK' }]
+      });
+      return;
+    }
+    
+    if (coinBalance < 10) {
+      showAlert({
+        type: 'warning',
+        title: t('Insufficient Coins', 'Pièces insuffisantes', 'عملات غير كافية'),
+        message: t('You need 10 coins to request a profile boost. Please recharge your balance.', 'Vous avez besoin de 10 pièces pour demander un boost. Veuillez recharger votre solde.', 'تحتاج إلى 10 عملات لطلب التعزيز. يرجى شحن رصيدك.'),
+        buttons: [{ text: 'OK' }]
+      });
+      return;
+    }
+
+    showAlert({
+      type: 'info',
+      title: t('Boost My Visibility', 'Booster ma visibilité', 'تعزيز ظهوري'),
+      message: t(
+        'Request a profile boost for 10 coins? The admin will review it. If approved, you will appear at the top of search results for 7 days. If rejected, your coins will be refunded.',
+        'Demander un boost pour 10 pièces ? Si approuvé, vous serez en tête des résultats pendant 7 jours. Si rejeté, vos pièces seront remboursées.',
+        'طلب تعزيز بـ 10 عملات؟ سيتم مراجعته. إذا تمت الموافقة، ستظهر في الأعلى لمدة 7 أيام. إذا رُفض، ستُسترد عملاتك.'
+      ),
+      buttons: [
+        { text: t('Cancel', 'Annuler', 'إلغاء'), style: 'cancel' },
+        {
+          text: t('Send Request', 'Envoyer la demande', 'إرسال الطلب'),
+          onPress: async () => {
+            try {
+              setBoostRequesting(true);
+              
+              // 1. Deduct 10 coins from user balance immediately
+              await updateDoc(doc(db, 'users', currentUser.uid), {
+                coins: increment(-10)
+              });
+
+              // 2. Log the transaction as pending in boostRequests for admin to approve
+              await addDoc(collection(db, 'boostRequests'), {
+                userId: currentUser.uid,
+                userName: userData.fullName || currentUser.displayName || currentUser.email,
+                userEmail: currentUser.email,
+                serviceName: myServices[0]?.name || myServices[0]?.job || 'Service',
+                serviceId: myServices[0]?.id || '',
+                amount: 10,
+                currency: 'coins',
+                status: 'pending',
+                createdAt: new Date().toISOString(),
+              });
+
+              showAlert({
+                type: 'success',
+                title: t('Request Sent! ⏳', 'Demande Envoyée ! ⏳', 'تم إرسال الطلب! ⏳'),
+                message: t('Your boost request has been sent for admin approval. You will be notified once activated.', 'Votre demande a été envoyée pour approbation.', 'تم إرسال طلبك للموافقة. سيتم إعلامك عند تفعيله.'),
+                buttons: [{ text: 'OK' }]
+              });
+            } catch (err) {
+              showAlert({ type: 'error', title: 'Error', message: err.message, buttons: [{ text: 'OK' }] });
+            } finally {
+              setBoostRequesting(false);
+            }
+          }
+        }
+      ]
+    });
+  };
+
+  const handleViewMyProfile = () => {
+    if (myServices.length === 0) {
+      Alert.alert(
+        t('No Service Yet', 'Pas encore de service', 'لا توجد خدمة بعد'),
+        t('Add a service first to view your public profile.', 'Ajoutez un service pour voir votre profil public.', 'أضف خدمة أولاً لعرض ملفك الشخصي العام.')
+      );
+      return;
+    }
+    navigation.navigate('ProfileDetail', { pro: myServices[0] });
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <StatusBar barStyle={colors.statusBar} backgroundColor={colors.headerBg} />
@@ -808,6 +944,49 @@ const ProfileScreen = ({ navigation, route }) => {
               <ChevronRight size={20} color="#cbd5e1" />
             </TouchableOpacity>
           </View>
+
+          {/* BOOST CARD */}
+          {myServices.length > 0 && (() => {
+            const isBoostActive = myServices[0].boostedUntil && new Date(myServices[0].boostedUntil) > new Date();
+            let daysLeft = 0;
+            if (isBoostActive) {
+              const diffTime = Math.abs(new Date(myServices[0].boostedUntil) - new Date());
+              daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            }
+
+            return (
+              <TouchableOpacity
+                style={[
+                  styles.boostCard,
+                  (boostRequesting || hasPendingBoost || isBoostActive) && { opacity: 0.8 },
+                  isBoostActive && { backgroundColor: '#10b981' } // Emerald green for active
+                ]}
+                onPress={handleBoostRequest}
+                disabled={boostRequesting || hasPendingBoost || isBoostActive}
+                activeOpacity={0.85}
+              >
+                <View style={styles.boostLeft}>
+                  <Text style={styles.boostEmoji}>{isBoostActive ? '🔥' : '🚀'}</Text>
+                  <View>
+                    <Text style={styles.boostTitle}>
+                      {isBoostActive ? t('Boost Active', 'Boost Actif', 'التعزيز نشط') : 
+                       hasPendingBoost ? t('Boost Pending', 'Boost en attente', 'التعزيز قيد الانتظار') : 
+                       t('Boost My Visibility', 'Booster ma visibilité', 'تعزيز ظهوري')}
+                    </Text>
+                    <Text style={styles.boostSubtitle}>
+                      {isBoostActive ? t(`${daysLeft} days remaining`, `${daysLeft} jours restants`, `متبقي ${daysLeft} أيام`) : 
+                       hasPendingBoost ? t('Waiting for admin approval', 'En attente d\'approbation', 'في انتظار موافقة المشرف') : 
+                       t('Appear first in search results • 10 Coins', 'Apparaître en premier • 10 Pièces', 'اظهر أولاً في البحث • 10 عملات')}
+                    </Text>
+                  </View>
+                </View>
+                {boostRequesting
+                  ? <ActivityIndicator color="#fff" size="small" />
+                  : isBoostActive ? <Check size={20} color="#fff" /> : 
+                    hasPendingBoost ? <Clock size={20} color="#fff" /> : <Zap size={20} color="#fff" fill="#fff" />}
+              </TouchableOpacity>
+            );
+          })()}
         </View>
 
         {/* YOUR FAVORITES */}
@@ -867,6 +1046,18 @@ const ProfileScreen = ({ navigation, route }) => {
 
             <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
 
+            <TouchableOpacity style={styles.groupedMenuItem} onPress={handleViewMyProfile}>
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
+                  <UserIcon size={22} color="#0284c7" />
+                </View>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('View My Profile', 'Voir mon profil', 'عرض ملفي الشخصي')}</Text>
+              </View>
+              <ChevronRight size={20} color={colors.textMuted} />
+            </TouchableOpacity>
+
+            <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
+
             <TouchableOpacity style={styles.groupedMenuItem} onPress={() => navigation.navigate('ClientBookings')}>
               <View style={styles.menuLeft}>
                 <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
@@ -920,6 +1111,20 @@ const ProfileScreen = ({ navigation, route }) => {
                 <ChevronRight size={20} color={colors.textMuted} />
               </View>
             </TouchableOpacity>
+            <View style={[styles.menuDivider, { backgroundColor: colors.divider }]} />
+
+            <TouchableOpacity
+              style={styles.groupedMenuItem}
+              onPress={() => Linking.openURL('mailto:support@sna3i.com?subject=Support Request')}
+            >
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#f0fdf4' }]}>
+                  <MessageCircle size={22} color="#16a34a" />
+                </View>
+                <Text style={[styles.menuText, { color: colors.text }]}>{t('Contact Us', 'Contactez-nous', 'اتصل بنا')}</Text>
+              </View>
+              <ChevronRight size={20} color={colors.textMuted} />
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -971,27 +1176,29 @@ const ProfileScreen = ({ navigation, route }) => {
                 style={[styles.input, styles.categorySelector]}
                 onPress={() => setShowCategoryPicker(v => !v)}
               >
-                <Text style={{ color: selectedCategory ? '#1e293b' : '#94a3b8', fontSize: 16, flex: 1 }}>
-                  {selectedCategory
-                    ? CATEGORIES.find(c => c.value === selectedCategory)?.label || selectedCategory
-                    : 'Select a category...'}
+                <Text style={[styles.input, !selectedCategory && { color: colors.textMuted }]}>
+                  {selectedCategory 
+                  ? categories.find(c => c.value === selectedCategory)?.label || selectedCategory
+                  : t('Select Category', 'Sélectionner une catégorie', 'اختر الفئة')}
                 </Text>
                 <ChevronDown size={18} color="#94a3b8" />
               </TouchableOpacity>
               {showCategoryPicker && (
-                <View style={styles.categoryDropdown}>
-                  {CATEGORIES.map(cat => (
-                    <TouchableOpacity
-                      key={cat.value}
-                      style={[styles.categoryOption, selectedCategory === cat.value && styles.categoryOptionSelected]}
-                      onPress={() => { setSelectedCategory(cat.value); setShowCategoryPicker(false); }}
-                    >
-                      <Text style={[styles.categoryOptionText, selectedCategory === cat.value && { color: '#2563eb', fontWeight: '700' }]}>
-                        {cat.label}
-                      </Text>
-                      {selectedCategory === cat.value && <Text style={{ color: '#2563eb' }}>✓</Text>}
-                    </TouchableOpacity>
-                  ))}
+                <View style={[styles.pickerContainer, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+                  <ScrollView nestedScrollEnabled style={{ maxHeight: 250 }}>
+                    {categories.map(cat => (
+                      <TouchableOpacity
+                        key={cat.value}
+                        style={[styles.categoryOption, selectedCategory === cat.value && styles.categoryOptionSelected]}
+                        onPress={() => { setSelectedCategory(cat.value); setShowCategoryPicker(false); }}
+                      >
+                        <Text style={[styles.categoryOptionText, selectedCategory === cat.value && { color: '#2563eb', fontWeight: '700' }]}>
+                          {cat.label}
+                        </Text>
+                        {selectedCategory === cat.value && <Text style={{ color: '#2563eb' }}>✓</Text>}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
                 </View>
               )}
 
@@ -1366,6 +1573,13 @@ const styles = StyleSheet.create({
   rechargeBtn: { backgroundColor: '#fff', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 14 },
   rechargeBtnText: { color: '#f59e0b', fontWeight: '800', fontSize: 14 },
   statDivider: { width: 1, height: 30, backgroundColor: '#e2e8f0' },
+
+  // Boost Card
+  boostCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#7c3aed', padding: 18, borderRadius: 18, marginTop: 14, elevation: 4, shadowColor: '#7c3aed', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  boostLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  boostEmoji: { fontSize: 28 },
+  boostTitle: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  boostSubtitle: { color: 'rgba(255,255,255,0.75)', fontSize: 12, marginTop: 2 },
 });
 
 export default ProfileScreen;

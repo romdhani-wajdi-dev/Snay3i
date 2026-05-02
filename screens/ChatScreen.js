@@ -3,8 +3,6 @@ import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Keyboard
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, where, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, increment, getDocs } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { storage } from '../src/config/firebase';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { ChevronLeft, Send, Lock, ShieldOff, Image as ImageIcon } from 'lucide-react-native';
 import notificationService from '../src/services/notificationService';
@@ -104,7 +102,7 @@ const ChatScreen = ({ route, navigation }) => {
 
     let unsubUnlock1, unsubUnlock2, unsubRefund, unsubMessages;
 
-    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+    const interactionPromise = { cancel: () => {} }; (async () => {
       // ── 1. Chat unlock check (booking-based) ─────────────────────────────
       const checkIsUnlocked = (data, otherUid, roleField) => {
         if (data[roleField] === otherUid && data.status === 'accepted') {
@@ -175,7 +173,7 @@ const ChatScreen = ({ route, navigation }) => {
         console.error('Chat snapshot error:', error.code, error.message);
         setLoading(false);
       });
-    });
+    })();
 
     return () => {
       interactionPromise.cancel();
@@ -226,68 +224,72 @@ const ChatScreen = ({ route, navigation }) => {
   };
 
   const handlePickImage = () => {
-    launchImageLibrary({ mediaType: 'photo', quality: 0.6 }, async (response) => {
-      if (response.didCancel) return;
-      if (response.errorCode) {
-        Alert.alert('Error', response.errorMessage);
-        return;
+    launchImageLibrary(
+      { mediaType: 'photo', quality: 0.5, includeBase64: true },
+      async (response) => {
+        if (response.didCancel) return;
+        if (response.errorCode) {
+          Alert.alert('Error', response.errorMessage);
+          return;
+        }
+        if (response.assets && response.assets.length > 0) {
+          const asset = response.assets[0];
+          await uploadImageAndSend(asset);
+        }
       }
-      if (response.assets && response.assets.length > 0) {
-        const asset = response.assets[0];
-        uploadImageAndSend(asset.uri);
-      }
-    });
+    );
   };
 
-  const uploadImageAndSend = async (fileUri) => {
+  const uploadImageAndSend = async (asset) => {
     try {
       setUploadingImage(true);
-      const filename = `${chatId}_${Date.now()}.jpg`;
-      const storageRef = ref(storage, `chatImages/${chatId}/${filename}`);
-      
-      const response = await fetch(fileUri);
-      const blob = await response.blob();
 
-      const uploadTask = uploadBytesResumable(storageRef, blob);
-      uploadTask.on('state_changed', 
-        (snapshot) => {}, 
-        (error) => {
-           console.error('Upload Error:', error);
-           setUploadingImage(false);
-           Alert.alert('Error', 'Could not upload image.');
-        }, 
-        async () => {
-          const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
-          // Send message with image
-          const messagesRef = collection(db, 'chats', chatId, 'messages');
-          await addDoc(messagesRef, {
-            text: '📷 Image', // placeholder text
-            imageUrl: downloadUrl,
-            senderId: currentUser.uid,
-            createdAt: serverTimestamp(),
-          });
+      // Convert to base64 data URI — works without Firebase Storage rules
+      let base64Image;
+      if (asset.base64) {
+        const mimeType = asset.type || 'image/jpeg';
+        base64Image = `data:${mimeType};base64,${asset.base64}`;
+      } else {
+        // Fallback: fetch the file and convert
+        const resp = await fetch(asset.uri);
+        const blob = await resp.blob();
+        base64Image = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
 
-          const chatDocRef = doc(db, 'chats', chatId);
-          await updateDoc(chatDocRef, {
-            lastMessage: '📷 Image',
-            updatedAt: serverTimestamp(),
-            lastSenderId: currentUser.uid,
-            [`unreadCounts.${otherUser.uid}`]: increment(1),
-          });
-          
-          await notificationService.sendVercelPush(
-            db,
-            otherUser.uid,
-            currentUser.displayName || 'Snay3i',
-            '📷 Image',
-            { chatId: chatId }
-          );
+      // Save message with base64 image directly in Firestore
+      const messagesRef = collection(db, 'chats', chatId, 'messages');
+      await addDoc(messagesRef, {
+        text: '📷 Image',
+        imageUrl: base64Image,
+        senderId: currentUser.uid,
+        createdAt: serverTimestamp(),
+      });
 
-          setUploadingImage(false);
-        }
+      const chatDocRef = doc(db, 'chats', chatId);
+      await updateDoc(chatDocRef, {
+        lastMessage: '📷 Image',
+        updatedAt: serverTimestamp(),
+        lastSenderId: currentUser.uid,
+        [`unreadCounts.${otherUser.uid}`]: increment(1),
+      });
+
+      await notificationService.sendVercelPush(
+        db,
+        otherUser.uid,
+        currentUser.displayName || 'Snay3i',
+        '📷 Image',
+        { chatId: chatId }
       );
+
     } catch (e) {
-      console.error(e);
+      console.error('uploadImageAndSend error:', e);
+      Alert.alert('Error', 'Could not send image. Please try again.');
+    } finally {
       setUploadingImage(false);
     }
   };

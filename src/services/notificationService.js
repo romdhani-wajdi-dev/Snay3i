@@ -165,7 +165,7 @@ class NotificationService {
         headers['Authorization'] = `Bearer ${idToken}`;
       }
 
-      const resp = await fetch('https://snay3i-admin-pnael.vercel.app/api/sendPush', {
+      const resp = await fetch('https://snay3i-admin-panel.vercel.app/api/sendPush', {
         method: 'POST',
         headers,
         body: JSON.stringify({

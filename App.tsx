@@ -5,9 +5,9 @@ import { enableScreens } from 'react-native-screens';
 enableScreens(true);
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState, InteractionManager, Dimensions, TouchableOpacity } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, StatusBar, ActivityIndicator, AppState, Dimensions } from 'react-native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators, StackNavigationOptions } from '@react-navigation/stack';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -35,7 +35,10 @@ import BottomTabs from './src/components/BottomTabs';
 const Stack = createStackNavigator();
 const Tab = createMaterialTopTabNavigator();
 
-const { width } = Dimensions.get('window');
+// Global navigation ref — used to reset navigation on logout without needing
+// to pass the ref through props. This is the official React Navigation pattern
+// for handling auth state changes outside of component tree.
+export const navigationRef = createNavigationContainerRef<any>();
 
 function SwipeHub() {
   return (
@@ -44,8 +47,11 @@ function SwipeHub() {
       tabBarPosition="bottom"
       tabBar={props => <BottomTabs {...props} />}
       screenOptions={{
+        // Swipe between the 4 main tabs is enabled here
         swipeEnabled: true,
-        animationEnabled: true,
+        // Disable animation to avoid jitter when combined with the Stack navigator
+        animationEnabled: false,
+        lazy: true,
       }}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
@@ -55,8 +61,6 @@ function SwipeHub() {
     </Tab.Navigator>
   );
 }
-
-
 
 const SplashScreen = () => (
   <View style={styles.splashContainer}>
@@ -68,34 +72,54 @@ const SplashScreen = () => (
   </View>
 );
 
-const SPRING_CONFIG = {
-  animation: 'spring' as const,
-  config: {
-    stiffness: 1000,
-    damping: 500,
-    mass: 3,
-    overshootClamping: true,
-    restDisplacementThreshold: 0.01,
-    restSpeedThreshold: 0.01,
-  },
-};
-
+// Base Stack options — gesture (swipe-back) is OFF by default.
+// Sub-screens like ProfileDetail, Booking, Chat, etc. can override
+// gestureEnabled: true if a swipe-back UX is desired there.
 const SCREEN_OPTIONS: StackNavigationOptions = {
   headerShown: false,
-  gestureEnabled: true,
-  gestureResponseDistance: width, // Full-screen swipe back!
+  // ──────────────────────────────────────────────────────────────────────
+  // Bug-fix #1 & #2: Disable Stack-level gesture entirely.
+  // The Material Top Tab navigator handles left/right swipe between the
+  // 4 main screens. Having gestureEnabled: true on the Stack as well
+  // caused the two gesture systems to fight each other → strange moves.
+  // Sub-screens (Chat, Booking …) don't need swipe-back to home either.
+  // ──────────────────────────────────────────────────────────────────────
+  gestureEnabled: false,
   cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
-  transitionSpec: {
-    open: SPRING_CONFIG,
-    close: SPRING_CONFIG,
-  },
-  detachPreviousScreen: true,
+  animationEnabled: true,
+  detachPreviousScreen: false,
 };
 
 export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [emailVerified, setEmailVerified] = useState(false);
+  // Track if we've done the first navigation reset after init
+  const hasNavigated = useRef(false);
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // Bug-fix #3: Navigate to the correct screen when auth state changes.
+  // Uses setTimeout to ensure React has finished the current render cycle
+  // before resetting the navigator. Includes retry logic for robustness.
+  // ──────────────────────────────────────────────────────────────────────────
+  const safeNavigationReset = (routeName: string) => {
+    const attemptReset = (retriesLeft: number) => {
+      try {
+        if (navigationRef.isReady()) {
+          navigationRef.reset({ index: 0, routes: [{ name: routeName }] });
+        } else if (retriesLeft > 0) {
+          setTimeout(() => attemptReset(retriesLeft - 1), 300);
+        }
+      } catch (e) {
+        console.log('Navigation reset error:', e);
+        if (retriesLeft > 0) {
+          setTimeout(() => attemptReset(retriesLeft - 1), 300);
+        }
+      }
+    };
+    // Defer to let React finish rendering
+    setTimeout(() => attemptReset(5), 100);
+  };
 
   // 1. Handle user authentication state + ban check on startup
   useEffect(() => {
@@ -103,11 +127,9 @@ export default function App() {
       if (u) {
         // Check ban BEFORE showing the app
         try {
-          // Check 'isBanned' on user doc
           const snap = await getDoc(doc(db, 'users', u.uid));
           const isDocBanned = snap.exists() && snap.data()?.isBanned === true;
           
-          // Check 'blacklist' collection by email
           const { collection, query, where, getDocs } = await import('firebase/firestore');
           const blQuery = query(collection(db, 'blacklist'), where('email', '==', u.email?.toLowerCase().trim() || ''));
           const blSnap = await getDocs(blQuery);
@@ -117,7 +139,9 @@ export default function App() {
             await auth.signOut();
             setUser(null);
             setEmailVerified(false);
+            hasNavigated.current = false;
             if (initializing) setInitializing(false);
+            safeNavigationReset('Auth');
             return;
           }
         } catch (e: any) {
@@ -125,9 +149,21 @@ export default function App() {
         }
         setUser(u);
         setEmailVerified(u?.emailVerified ?? false);
+        // Navigate to correct screen on login
+        if (u.emailVerified) {
+          if (!hasNavigated.current) {
+            hasNavigated.current = true;
+            safeNavigationReset('SwipeHub');
+          }
+        } else {
+          safeNavigationReset('EmailVerification');
+        }
       } else {
+        // User signed out — navigate to Auth
         setUser(null);
         setEmailVerified(false);
+        hasNavigated.current = false;
+        safeNavigationReset('Auth');
       }
       if (initializing) setInitializing(false);
     });
@@ -232,32 +268,40 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <NavigationContainer>
+        {/* Pass navigationRef so the container exposes imperative methods */}
+        <NavigationContainer ref={navigationRef}>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <Stack.Navigator
+              // initialRouteName computed once on mount from current auth state
               initialRouteName={user ? (emailVerified ? 'SwipeHub' : 'EmailVerification') : 'Auth'}
               screenOptions={SCREEN_OPTIONS}
             >
-              {!user ? (
-                <>
-                  <Stack.Screen name="Auth" component={AuthScreen} />
-                </>
-              ) : !emailVerified ? (
-                <>
-                  <Stack.Screen name="EmailVerification" component={EmailVerificationScreen} />
-                </>
-              ) : (
-                <>
-                  <Stack.Screen name="SwipeHub"       component={SwipeHub} />
-                  <Stack.Screen name="ProfileDetail"  component={ProfileDetailScreen} />
-                  <Stack.Screen name="Booking"        component={BookingScreen} />
-                  <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
-                  <Stack.Screen name="Map"            component={MapScreen} />
-                  <Stack.Screen name="Chat"           component={ChatScreen} />
-                  <Stack.Screen name="Recharge"       component={RechargeScreen} />
-                  <Stack.Screen name="Refund"         component={RefundScreen} />
-                </>
-              )}
+              {/* ──────────────────────────────────────────────────────────────
+                  ALL screens are always registered in the navigator.
+                  Auth state changes are handled via navigationRef.reset() above
+                  so the app never crashes when the stack transitions from
+                  authenticated → unauthenticated screens.
+                  ────────────────────────────────────────────────────────────── */}
+
+              {/* — Auth flow — */}
+              <Stack.Screen name="Auth"              component={AuthScreen} />
+              <Stack.Screen name="EmailVerification" component={EmailVerificationScreen} />
+
+              {/* — Main app — */}
+              {/* SwipeHub disables stack-level gesture; swipe is handled by the
+                  inner Material Top Tab navigator for the 4 main screens only. */}
+              <Stack.Screen
+                name="SwipeHub"
+                component={SwipeHub}
+                options={{ gestureEnabled: false, animationEnabled: false }}
+              />
+              <Stack.Screen name="ProfileDetail"  component={ProfileDetailScreen} />
+              <Stack.Screen name="Booking"        component={BookingScreen} />
+              <Stack.Screen name="ClientBookings" component={ClientBookingsScreen} />
+              <Stack.Screen name="Map"            component={MapScreen} />
+              <Stack.Screen name="Chat"           component={ChatScreen} />
+              <Stack.Screen name="Recharge"       component={RechargeScreen} />
+              <Stack.Screen name="Refund"         component={RefundScreen} />
             </Stack.Navigator>
           </GestureHandlerRootView>
         </NavigationContainer>

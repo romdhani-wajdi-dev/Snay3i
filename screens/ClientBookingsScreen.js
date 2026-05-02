@@ -213,7 +213,7 @@ const ClientBookingsScreen = ({ navigation }) => {
 
     let unsub1, unsub2, unsubCoins;
 
-    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+    const interactionPromise = { cancel: () => {} }; (async () => {
       let loaded = 0;
       const maybeFinish = () => { if (++loaded >= 2) setLoading(false); };
 
@@ -257,7 +257,7 @@ const ClientBookingsScreen = ({ navigation }) => {
       unsubCoins = onSnapshot(doc(db, 'users', user.uid), (snap) => {
         if (snap.exists()) setCoinBalance(snap.data().coins || 0);
       });
-    });
+    })();
 
     return () => {
       interactionPromise.cancel();

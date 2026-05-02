@@ -22,7 +22,7 @@ import { useContext } from 'react';
 import notificationService from '../src/services/notificationService';
 
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   { label: 'All', value: 'All' },
   { label: 'Plumbing', value: 'Plumbing' },
   { label: 'Electrical', value: 'Electrical' },
@@ -87,6 +87,7 @@ const HomeScreen = ({ navigation }) => {
   const [isConnected, setIsConnected] = useState(true);
   const [totalUnread, setTotalUnread] = useState(0);
   const [userRegion, setUserRegion] = useState('');
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
 
   // Reanimated shared values — run entirely on UI thread
   const floatAnim = useSharedValue(0);
@@ -156,6 +157,28 @@ const HomeScreen = ({ navigation }) => {
     });
 
     return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    // Real-time listener for categories
+    const unsubscribeCats = onSnapshot(collection(db, 'categories'), (snapshot) => {
+      const fetchedCats = [{ label: 'All', value: 'All', emoji: '✨' }];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        if (data.active !== false) {
+          fetchedCats.push({ label: data.value, value: data.value, emoji: data.emoji, labelFr: data.labelFr, labelAr: data.labelAr });
+        }
+      });
+      if (fetchedCats.length > 1) {
+        setCategories(fetchedCats);
+      } else {
+        setCategories(DEFAULT_CATEGORIES);
+      }
+    }, (error) => {
+      console.error("Error fetching categories:", error);
+    });
+
+    return unsubscribeCats;
   }, []);
 
   // Fetch current user's region for filtering
@@ -280,9 +303,29 @@ const HomeScreen = ({ navigation }) => {
     const matchesRegion = !userRegion || (pro.region && pro.region === userRegion);
 
     return matchesSearch && matchesCategory && matchesRegion;
+  }).sort((a, b) => {
+    // 1. Boosted providers always first (only if active)
+    const isABoosted = a.boostedUntil && new Date(a.boostedUntil) > new Date();
+    const isBBoosted = b.boostedUntil && new Date(b.boostedUntil) > new Date();
+    if (isABoosted && !isBBoosted) return -1;
+    if (!isABoosted && isBBoosted) return 1;
+    // 2. Sort by rating descending
+    const ratingA = parseFloat(a.rating) || 0;
+    const ratingB = parseFloat(b.rating) || 0;
+    if (ratingB !== ratingA) return ratingB - ratingA;
+    // 3. Sort by number of completed jobs (ratingCount) descending
+    const countA = a.ratingCount || 0;
+    const countB = b.ratingCount || 0;
+    return countB - countA;
   });
 
   const getTranslatedCategory = (val) => {
+    // Dynamic categories translations fallback
+    const dynamicCat = categories.find(c => c.value === val);
+    if (dynamicCat && dynamicCat.labelFr && dynamicCat.labelAr) {
+      return t(dynamicCat.value, dynamicCat.labelFr, dynamicCat.labelAr);
+    }
+
     switch (val) {
       case 'All': return t('All', 'Tout', 'الكل');
       case 'Plumbing': return t('Plumbing', 'Plomberie', 'سباكة');
@@ -352,7 +395,7 @@ const HomeScreen = ({ navigation }) => {
             contentContainerStyle={styles.categoriesContent}
             nestedScrollEnabled={true}
             keyboardShouldPersistTaps="handled"
-            data={CATEGORIES}
+            data={categories}
             keyExtractor={(item) => item.value}
             renderItem={({ item: cat }) => (
               <TouchableOpacity
@@ -362,7 +405,7 @@ const HomeScreen = ({ navigation }) => {
                 ]}
                 onPress={() => setSelectedCategory(cat.value)}
               >
-                {getCategoryIcon(cat.value, selectedCategory === cat.value)}
+                {cat.emoji ? <Text style={{ fontSize: 16 }}>{cat.emoji}</Text> : getCategoryIcon(cat.value, selectedCategory === cat.value)}
                 <Text style={[
                   styles.categoryLabel,
                   selectedCategory === cat.value && styles.categoryLabelActive

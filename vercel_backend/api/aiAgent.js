@@ -57,15 +57,31 @@ async function callGemini(prompt) {
 async function analyzeReceiptImage(imageUrl, coinsRequested) {
   if (!GEMINI_API_KEY || !imageUrl) return null;
   try {
-    // Download the image and convert to base64
-    const imgResp = await fetch(imageUrl);
-    if (!imgResp.ok) {
-      console.error("Image fetch failed:", imgResp.status);
-      return null;
+    let base64, mimeType;
+
+    // ── Handle base64 data URIs (stored directly in Firestore) ──
+    // e.g. "data:image/jpeg;base64,/9j/4AAQ..."
+    if (imageUrl.startsWith("data:")) {
+      const commaIdx = imageUrl.indexOf(",");
+      if (commaIdx === -1) {
+        console.error("Invalid data URI format");
+        return null;
+      }
+      const meta = imageUrl.substring(5, commaIdx); // e.g. "image/jpeg;base64"
+      mimeType = meta.split(";")[0] || "image/jpeg";
+      base64 = imageUrl.substring(commaIdx + 1);
+      console.log("analyzeReceiptImage: using embedded base64, mimeType:", mimeType, "length:", base64.length);
+    } else {
+      // ── Regular HTTP URL ────────────────────────────────────
+      const imgResp = await fetch(imageUrl);
+      if (!imgResp.ok) {
+        console.error("Image fetch failed:", imgResp.status);
+        return null;
+      }
+      const buffer = await imgResp.arrayBuffer();
+      base64 = Buffer.from(buffer).toString("base64");
+      mimeType = imgResp.headers.get("content-type") || "image/jpeg";
     }
-    const buffer = await imgResp.arrayBuffer();
-    const base64 = Buffer.from(buffer).toString("base64");
-    const mimeType = imgResp.headers.get("content-type") || "image/jpeg";
 
     const expectedDT = coinsRequested * COIN_RATE_DT;
 
@@ -261,12 +277,33 @@ Rate: 1 coin = ${COIN_RATE_DT} DT. Expected payment: ${coinsRequested * COIN_RAT
 Decision rules:
 - APPROVE if: image is "verified" AND amount is correct AND no abuse pattern
 - REJECT if: image is "failed" (wrong number, wrong amount, fake, not completed)
-- ALERT_ADMIN if: image could not be read, or confidence < ${AUTOPILOT_THRESHOLD}
+- REJECT if: image is "could_not_read" — a real receipt is always readable; unreadable = fake or invalid
+- ALERT_ADMIN only if: no image provided at all and user has clean history
 
 Respond ONLY with this JSON:
 {"recommendation":"approve","confidence":92,"reason":"Brief explanation","autoAction":true}`;
 
       let aiResult = await callGemini(prompt);
+
+      // ── HARD RULE: unreadable or failed image = immediate reject ──────────
+      // A genuine D17/Flouci receipt is always a clear, readable screenshot.
+      // If Gemini cannot parse it, the image is fake, edited, or completely wrong.
+      if (imageVerdict === "could_not_read" || imageVerdict === "failed") {
+        const rejectReason = imageVerdict === "could_not_read"
+          ? "Receipt image could not be read — real payment receipts are always clear. Likely fake or invalid image."
+          : `Receipt verification failed: ${imageAnalysis?.reason || "invalid receipt"}`;
+        await autoRejectRecharge(db, requestId, rejectReason);
+        return res.status(200).json({
+          success: true,
+          recommendation: "reject",
+          confidence: 95,
+          reason: rejectReason,
+          imageVerdict,
+          autoActioned: true,
+          hasGemini: !!GEMINI_API_KEY,
+          context: { approved, rejected, pending, currentCoins: user.coins || 0 },
+        });
+      }
 
       // Fallback rule-based
       if (!aiResult) {
@@ -276,10 +313,8 @@ Respond ONLY with this JSON:
 
         if (imagePassed && rateOk && !suspicious) {
           aiResult = { recommendation: "approve", confidence: 91, reason: "Receipt verified, amount correct", autoAction: true };
-        } else if (imageVerdict === "failed") {
-          aiResult = { recommendation: "reject", confidence: 92, reason: `Receipt check failed: ${imageAnalysis?.reason || "invalid receipt"}`, autoAction: true };
         } else {
-          aiResult = { recommendation: "review", confidence: 50, reason: `Could not verify receipt (verdict: ${imageVerdict})`, autoAction: false };
+          aiResult = { recommendation: "review", confidence: 50, reason: `No image provided and history is unclear`, autoAction: false };
         }
       }
 

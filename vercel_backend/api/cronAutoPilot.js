@@ -26,11 +26,22 @@ function isAuthorized(req) {
 async function analyzeReceiptImage(imageUrl, coinsRequested) {
   if (!GEMINI_API_KEY || !imageUrl) return null;
   try {
-    const imgResp = await fetch(imageUrl);
-    if (!imgResp.ok) return null;
-    const buffer  = await imgResp.arrayBuffer();
-    const base64  = Buffer.from(buffer).toString("base64");
-    const mimeType = imgResp.headers.get("content-type") || "image/jpeg";
+    let base64, mimeType;
+
+    // Handle base64 data URIs stored in Firestore (data:image/jpeg;base64,...)
+    if (imageUrl.startsWith("data:")) {
+      const commaIdx = imageUrl.indexOf(",");
+      if (commaIdx === -1) return null;
+      const meta = imageUrl.substring(5, commaIdx);
+      mimeType = meta.split(";")[0] || "image/jpeg";
+      base64 = imageUrl.substring(commaIdx + 1);
+    } else {
+      const imgResp = await fetch(imageUrl);
+      if (!imgResp.ok) return null;
+      const buffer  = await imgResp.arrayBuffer();
+      base64  = Buffer.from(buffer).toString("base64");
+      mimeType = imgResp.headers.get("content-type") || "image/jpeg";
+    }
     const expectedDT = coinsRequested * COIN_RATE_DT;
 
     const prompt = `You are verifying a Tunisian D17/Flouci payment receipt.

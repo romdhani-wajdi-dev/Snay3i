@@ -221,6 +221,32 @@ const BookingScreen = ({ route, navigation }) => {
       return;
     }
 
+    // ── Bug-fix #4: Resolve the provider's Auth UID before writing. ──────────
+    // The 'pro' object comes from the 'professionals' Firestore collection.
+    // It must have a 'userId' field (the provider's auth UID) set when they
+    // published their service. Without it the booking's 'proUserId' field
+    // would be null and the provider's ManageService query would never find it.
+    // ────────────────────────────────────────────────────────────────────────
+    const resolvedProUserId = pro.userId || pro.proUserId || null;
+    if (!resolvedProUserId) {
+      console.error(
+        '[BookingScreen] Cannot create booking: pro.userId is missing.',
+        '\npro object received:', JSON.stringify(pro, null, 2)
+      );
+      showAlert({
+        type: 'error',
+        title: t('Booking Error', 'Erreur de réservation', 'خطأ في الحجز'),
+        message: t(
+          'Unable to identify the service provider. Please go back and try again.',
+          'Impossible d\'identifier le prestataire. Veuillez revenir et réessayer.',
+          'تعذر تحديد مقدم الخدمة. يرجى الرجوع والمحاولة مرة أخرى.'
+        ),
+        buttons: [{ text: 'OK' }]
+      });
+      isBookingRef.current = false;
+      return;
+    }
+
     const user = auth.currentUser;
     if (!user) {
       showAlert({
@@ -252,8 +278,10 @@ const BookingScreen = ({ route, navigation }) => {
       const bookingData = {
         userId: user.uid,
         userName: cleanName,
-        proId: pro.id || pro.userId || pro.proUserId || 'unknown_pro',
-        proUserId: pro.userId || pro.proUserId || null,
+        // proId = the Firestore document ID of the professional/service listing
+        proId: pro.id || 'unknown_service',
+        // proUserId = the provider's Firebase Auth UID (resolved and validated above)
+        proUserId: resolvedProUserId,
         proName: sanitizeName(pro.name || pro.job || 'Professional Service'),
         date: selectedDate,
         slot: selectedSlot,
@@ -265,6 +293,8 @@ const BookingScreen = ({ route, navigation }) => {
         lng: cleanLng,
         createdAt: new Date().toISOString()
       };
+
+      console.log('[BookingScreen] Creating booking with proUserId:', resolvedProUserId, '| proId:', bookingData.proId);
 
       const bookingDoc = await addDoc(collection(db, 'bookings'), bookingData);
 

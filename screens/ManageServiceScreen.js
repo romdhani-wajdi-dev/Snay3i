@@ -137,7 +137,12 @@ const ManageServiceScreen = ({ navigation }) => {
     }
 
     let unsub1, unsub2, unsub3, unsub4;
-    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+    const interactionPromise = { cancel: () => {} }; (async () => {
+      // ── Bug-fix #4: Query bookings by proUserId (the provider's Auth UID). ──
+      // This field is now guaranteed to be set correctly in BookingScreen.
+      // If you see a permission-denied error below, update your Firestore rules
+      // to allow: read if resource.data.proUserId == request.auth.uid
+      // ────────────────────────────────────────────────────────────────────────
       const bookingsQuery = query(
         collection(db, 'bookings'),
         where('proUserId', '==', user.uid)
@@ -154,7 +159,25 @@ const ManageServiceScreen = ({ navigation }) => {
         setRefreshing(false);
       }, (error) => {
         if (error.code === 'permission-denied') {
-          showAlert({ type: 'error', title: t('Permission Error', 'Erreur de permission', 'خطأ في الإذن'), message: t('Could not load bookings.', 'Impossible de charger les réservations.', 'تعذر تحميل الحجوزات.'), buttons: [{ text: 'OK' }] });
+          // ⚠️  This means your Firestore security rules are blocking providers
+          // from reading their own bookings. Add this rule to your Firestore:
+          //
+          //   match /bookings/{bookingId} {
+          //     allow read: if request.auth != null &&
+          //       (resource.data.userId   == request.auth.uid ||   // client
+          //        resource.data.proUserId == request.auth.uid);   // provider
+          //     allow create: if request.auth != null &&
+          //       request.resource.data.userId == request.auth.uid;
+          //     allow update: if request.auth != null &&
+          //       (resource.data.proUserId == request.auth.uid ||
+          //        resource.data.userId    == request.auth.uid);
+          //   }
+          console.error(
+            '[ManageService] PERMISSION DENIED reading bookings for proUserId =', user.uid,
+            '\n→ Update your Firestore security rules to allow providers to read their own bookings.'
+          );
+        } else {
+          console.warn('ManageService bookings error:', error.code, error.message);
         }
         setLoading(false); setRefreshing(false);
       });
@@ -183,7 +206,7 @@ const ManageServiceScreen = ({ navigation }) => {
           setFullDates(data.fullDates || []);
         }
       });
-    });
+    })();
     return () => {
       interactionPromise.cancel();
       if (unsub1) unsub1();

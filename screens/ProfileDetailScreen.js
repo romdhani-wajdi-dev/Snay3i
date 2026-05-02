@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { View, Text, Image, StyleSheet, TouchableOpacity, FlatList, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions, InteractionManager } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
-import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart, Lock, User, AlertCircle } from 'lucide-react-native';
+import { ChevronLeft, Star, ShieldCheck, MapPin, Clock, MessageCircle, X, MessageSquare, Heart, Lock, User, AlertCircle, Flag } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../src/config/firebase';
 import { collection, addDoc, query, where, onSnapshot, doc, updateDoc, getDocs, getDoc, setDoc, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
@@ -48,13 +48,27 @@ const ProfileDetailScreen = ({ route, navigation }) => {
   const [clientCommentInput, setClientCommentInput] = useState('');
   const [clientSubmitting, setClientSubmitting] = useState(false);
 
+  // Report/Signal state
+  const [reportModalVisible, setReportModalVisible] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+
+  const REPORT_REASONS = [
+    { label: 'Spam', value: 'Spam' },
+    { label: 'Inappropriate Content', value: 'Inappropriate' },
+    { label: 'Fraud / Scam', value: 'Fraud' },
+    { label: 'Harassment', value: 'Harassment' },
+    { label: 'Other', value: 'Other' },
+  ];
+
   // Defer all Firestore listeners until navigation animation completes
   useEffect(() => {
     if (!auth.currentUser || !pro.userId) return;
 
     let unsubChat, unsubUser, unsubReactions, unsubReviews;
 
-    const interactionPromise = InteractionManager.runAfterInteractions(() => {
+    const interactionPromise = { cancel: () => {} }; (async () => {
       // 1. Chat unlock check — listen to the chat document directly.
       //    Works for BOTH directions: client viewing provider's profile
       //    AND provider viewing client's profile (after accepting their booking).
@@ -136,7 +150,7 @@ const ProfileDetailScreen = ({ route, navigation }) => {
       } else {
         setLoadingClientReviews(false);
       }
-    });
+    })();
 
     return () => {
       interactionPromise.cancel();
@@ -391,6 +405,34 @@ const ProfileDetailScreen = ({ route, navigation }) => {
     }
   };
 
+  const handleSubmitReport = async () => {
+    if (!reportReason) {
+      showAlert({ type: 'warning', title: 'Select Reason', message: 'Please select a reason for your report.', buttons: [{ text: 'OK' }] });
+      return;
+    }
+    setReportSubmitting(true);
+    try {
+      await addDoc(collection(db, 'reports'), {
+        reporterId: auth.currentUser.uid,
+        reporterEmail: auth.currentUser.email,
+        reportedId: pro.userId || pro.id,
+        reportedName: pro.name || 'Unknown',
+        reason: reportReason,
+        details: reportDetails.trim(),
+        resolved: false,
+        createdAt: new Date().toISOString(),
+      });
+      setReportModalVisible(false);
+      setReportReason('');
+      setReportDetails('');
+      showAlert({ type: 'success', title: 'Report Sent', message: 'Your report has been sent to the admin. Thank you for keeping the platform safe.', buttons: [{ text: 'OK' }] });
+    } catch (err) {
+      showAlert({ type: 'error', title: 'Error', message: err.message, buttons: [{ text: 'OK' }] });
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
   // Helper: render stars. Pass an onStarPress callback to make them interactive.
   const renderStars = (count, size = 16, onStarPress = null) => {
     return (
@@ -422,9 +464,14 @@ const ProfileDetailScreen = ({ route, navigation }) => {
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.text }]}>{t('Profile', 'Profil', 'الملف الشخصي')}</Text>
         {!isOwner ? (
-          <TouchableOpacity onPress={toggleFavorite} style={styles.backButton}>
-            <Heart size={24} color={isFavorite ? "#ef4444" : "#cbd5e1"} fill={isFavorite ? "#ef4444" : "transparent"} />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity onPress={() => setReportModalVisible(true)} style={[styles.backButton, { backgroundColor: '#fef2f2' }]}>
+              <Flag size={20} color="#ef4444" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={toggleFavorite} style={styles.backButton}>
+              <Heart size={24} color={isFavorite ? "#ef4444" : "#cbd5e1"} fill={isFavorite ? "#ef4444" : "transparent"} />
+            </TouchableOpacity>
+          </View>
         ) : (
           <View style={{ width: 48 }} />
         )}
@@ -753,6 +800,68 @@ const ProfileDetailScreen = ({ route, navigation }) => {
           </KeyboardAvoidingView>
         </View>
       </Modal>
+
+      {/* Report / Signal Modal */}
+      <Modal visible={reportModalVisible} transparent animationType="slide" onRequestClose={() => setReportModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: '#fff' }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: '#ef4444' }]}>🚩 {t('Report User', 'Signaler', 'الإبلاغ عن مستخدم')}</Text>
+              <TouchableOpacity onPress={() => setReportModalVisible(false)}>
+                <X size={24} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>
+              {t('Select the reason for your report. This will be reviewed by our admin team.', 'Sélectionnez la raison de votre signalement. Il sera examiné par notre équipe.', 'اختر سبب الإبلاغ. ستراجعه فريق الإشراف لدينا.')}
+            </Text>
+
+            {REPORT_REASONS.map(reason => (
+              <TouchableOpacity
+                key={reason.value}
+                onPress={() => setReportReason(reason.value)}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', padding: 14,
+                  borderRadius: 12, marginBottom: 8,
+                  backgroundColor: reportReason === reason.value ? '#fef2f2' : '#f8fafc',
+                  borderWidth: 1.5,
+                  borderColor: reportReason === reason.value ? '#ef4444' : '#e2e8f0',
+                }}
+              >
+                <View style={{
+                  width: 20, height: 20, borderRadius: 10, borderWidth: 2,
+                  borderColor: reportReason === reason.value ? '#ef4444' : '#cbd5e1',
+                  backgroundColor: reportReason === reason.value ? '#ef4444' : 'transparent',
+                  marginRight: 12,
+                }} />
+                <Text style={{ fontSize: 15, color: reportReason === reason.value ? '#ef4444' : '#334155', fontWeight: '600' }}>
+                  {reason.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+
+            <TextInput
+              style={[styles.textInput, { marginTop: 12 }]}
+              placeholder={t('Additional details (optional)...', 'Détails supplémentaires (facultatif)...', 'تفاصيل إضافية (اختياري)...')}
+              multiline
+              textAlignVertical="top"
+              value={reportDetails}
+              onChangeText={setReportDetails}
+            />
+
+            <TouchableOpacity
+              style={[styles.submitReviewBtn, { backgroundColor: '#ef4444', marginTop: 16 }]}
+              onPress={handleSubmitReport}
+              disabled={reportSubmitting}
+            >
+              {reportSubmitting
+                ? <ActivityIndicator color="#fff" />
+                : <Text style={styles.submitReviewText}>{t('Submit Report', 'Soumettre le signalement', 'إرسال البلاغ')}</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 };

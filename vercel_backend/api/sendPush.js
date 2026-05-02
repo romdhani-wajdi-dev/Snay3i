@@ -20,7 +20,7 @@ const INTERNAL_SECRET = process.env.INTERNAL_API_SECRET || "";
 module.exports = async function handler(req, res) {
   // ── CORS — restrict to known origins ──────────────────────
   const allowedOrigins = [
-    "https://snay3i-admin-pnael.vercel.app",
+    "https://snay3i-admin-panel.vercel.app",
     // Add other trusted origins here if needed
   ];
   const origin = req.headers.origin || "";
