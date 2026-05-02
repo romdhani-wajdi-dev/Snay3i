@@ -14,6 +14,9 @@ if linkage != nil
   use_frameworks! :linkage => linkage.to_sym
 end
 
+$RNFirebaseAsStaticFramework = true
+use_modular_headers!
+
 target 'MonProjet' do
   config = use_native_modules!
 

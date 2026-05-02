@@ -17,8 +17,8 @@ workflows:
         script: |
           # Build the app workspace
           xcodebuild build \
-            -workspace ios/sna3i.xcworkspace \
-            -scheme sna3i \
+            -workspace ios/MonProjet.xcworkspace \
+            -scheme MonProjet \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -29,7 +29,7 @@ workflows:
 
           # Package it into an .ipa file for Sideloadly
           mkdir -p build/Payload
-          mv build/Build/Products/Release-iphoneos/sna3i.app build/Payload/
+          mv build/Build/Products/Release-iphoneos/MonProjet.app build/Payload/
           cd build
           zip -r sna3i_unsigned.ipa Payload
     artifacts:
